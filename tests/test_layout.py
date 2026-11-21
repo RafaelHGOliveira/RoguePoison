@@ -29,7 +29,7 @@ function GetTime() return 0 end
 function GetBuildInfo() return "1.60.1", "0", "", 16001 end
 NUM_BAG_SLOTS = 4
 state = { bags = {}, inv = {}, counts = {}, tooltips = {}, combat = false,
-  class = "ROGUE", level = 30, mh = false, oh = false, enchantError = nil }
+  class = "ROGUE", level = 30, mh = false, oh = false, mhLeft = 0, ohLeft = 0, enchantError = nil }
 chat = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) tinsert(chat, m) end }
 function InCombatLockdown() return state.combat end
@@ -37,7 +37,7 @@ function UnitClass() return "Rogue", state.class end
 function UnitLevel() return state.level end
 function GetWeaponEnchantInfo()
   if state.enchantError then error(state.enchantError) end
-  return state.mh, 0, 0, 0, state.oh
+  return state.mh, state.mhLeft, 0, 0, state.oh, state.ohLeft
 end
 WEAPONS = { [100] = true, [200] = true, [201] = true }
 function GetItemInfoInstant(id) return id, nil, nil, nil, "icon" .. id, WEAPONS[id] and 2 or 0 end
@@ -130,6 +130,16 @@ function visibleButtons()
   table.sort(out)
   return table.concat(out, " ")
 end
+-- Timer texts shown over the weapon icons, top row first.
+function timerTexts()
+  local out = {}
+  for _, f in ipairs(frames) do
+    local timer = rawget(f, "timer")
+    if timer and visible(timer) then tinsert(out, timer.text) end
+  end
+  return table.concat(out, " ")
+end
+
 -- Weapon rows shown with their red glow.
 function glowCount()
   local n = 0
@@ -163,7 +173,7 @@ GREEN, WHITE = (0.1, 1.0, 0.1), (1.0, 1.0, 1.0)
 
 
 def setup(inv=None, bags=None, counts=None, tooltips=None, mh=False, oh=False, ws=None,
-          cls="ROGUE", level=30, combat=False, enchant_error=None):
+          cls="ROGUE", level=30, combat=False, enchant_error=None, mh_left=0, oh_left=0):
     st = g.state
     st.inv = lua.table_from(inv or {})
     st.bags = lua.table_from(bags or {})
@@ -172,6 +182,7 @@ def setup(inv=None, bags=None, counts=None, tooltips=None, mh=False, oh=False, w
                                   for k, v in (tooltips or {}).items()})
     st.mh, st.oh, st["class"], st.level, st.combat = mh, oh, cls, level, combat
     st.enchantError = enchant_error
+    st.mhLeft, st.ohLeft = mh_left, oh_left
     g.WeaponSwapDB = lua.table_from(ws) if ws else None
     handler(None, "BAG_UPDATE_DELAYED")
 
@@ -243,9 +254,17 @@ setup(inv={16: SWORD, 17: SWORD2}, bags={"0 7": DAGGER}, counts=POISONS, mh=True
 check("mini: everything poisoned, still listed to swap", True,
       "-/16:item:2892 -/16:item:6947 -/17:item:2892 -/17:item:6947 0/7:item:2892 0/7:item:6947", [])
 assert g.glowCount() == 0, g.glowCount()
+assert g.timerTexts() == "29m", g.timerTexts()  # no expiration in hand (0 ms), bag line "29 min"
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=1741000, oh_left=45000)
+check("mini: timers in hand from GetWeaponEnchantInfo", True,
+      "-/16:item:2892 -/16:item:6947 -/17:item:2892 -/17:item:6947", [])
+assert g.timerTexts() == "30m 45s", g.timerTexts()
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=1681000, oh_left=44000)
+assert g.timerTexts() == "29m 44s", "timers tick without a rebuild: " + g.timerTexts()
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, oh=True)
 check("mini: main hand bare, back to the full bar with only that weapon", True,
       "-/16:item:2892 -/16:item:6947", ["item200 / Main hand: no poison"])
+assert g.timerTexts() == "", "no timers on the full bar: " + g.timerTexts()
 assert g.glowCount() == 1, g.glowCount()
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True)
 check("mini: poisoned again, small panel again", True,

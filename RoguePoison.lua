@@ -13,7 +13,8 @@
 --
 -- /rpoison mini: once every weapon has a poison, the same panel turns small, with no
 -- texts, sits where you dragged it and lists every weapon, so a poison can be swapped any
--- time. When a weapon loses its poison it goes back to the full bar at the top.
+-- time. When a weapon loses its poison it goes back to the full bar at the top. Each
+-- weapon icon there shows the poison's time left.
 
 local GetItemInfoInstant = GetItemInfoInstant or C_Item.GetItemInfoInstant
 local GetItemCount = GetItemCount or C_Item.GetItemCount
@@ -66,7 +67,7 @@ end
 -- UnitPower), so the read and the test are both guarded.
 local lastReadError
 local function poisoned()
-  local ok, hasMain, _, _, _, hasOff = pcall(GetWeaponEnchantInfo)
+  local ok, hasMain, mainLeft, _, _, hasOff, offLeft = pcall(GetWeaponEnchantInfo)
   local err
   if not ok then
     err = "GetWeaponEnchantInfo failed: " .. tostring(hasMain)
@@ -74,7 +75,12 @@ local function poisoned()
     err = "GetWeaponEnchantInfo returned secret values"
   else
     local tested, state = pcall(function()
-      return { [16] = hasMain and true or false, [17] = hasOff and true or false }
+      return { [16] = hasMain and true or false, [17] = hasOff and true or false,
+        -- Milliseconds left, only for the small panel's timer: left out when hidden.
+        left = {
+          [16] = hasMain and not (issecretvalue and issecretvalue(mainLeft)) and mainLeft or nil,
+          [17] = hasOff and not (issecretvalue and issecretvalue(offLeft)) and offLeft or nil,
+        } }
     end)
     if tested then
       lastReadError = nil
@@ -291,6 +297,11 @@ for i = 1, MAX_ROWS do
   row:SetScript("OnShow", function() pulse:Play() end)
   row.glow = glow
 
+  -- Small panel only: the poison's time left, over the bottom of the weapon icon.
+  row.timer = row:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+  row.timer:SetPoint("BOTTOM", row.weapon, "BOTTOM", 0, 1)
+  row.timer:Hide()
+
   row.text = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   row.text:SetPoint("LEFT", row.weapon, "RIGHT", 8, 0)
   row.text:SetJustifyH("LEFT")
@@ -309,18 +320,50 @@ end
 local testMode = false
 local lastKey
 
--- Every weapon to watch: { label, slot, bag (nil when equipped), weapon, poisoned }.
+-- Time left as a short text, "29m" or "45s": from milliseconds for a weapon in hand,
+-- from the tooltip line ("Instant Poison II (29 min)") for one in the bags.
+local function shortTime(ms)
+  if type(ms) ~= "number" or ms <= 0 then return end
+  local s = ms / 1000
+  if s >= 3600 then return format("%dh", math.ceil(s / 3600)) end
+  if s >= 60 then return format("%dm", math.ceil(s / 60)) end
+  return format("%ds", math.ceil(s))
+end
+
+local function lineTime(line)
+  if not line then return end
+  local n, unit = line:match("%((%d+) (%a)%a*%)")
+  if n then return n .. strlower(unit) end
+end
+
+-- Every weapon to watch: { label, slot, bag (nil when equipped), weapon, poisoned, left }.
 local function watched(state)
   local list = {}
   for _, hand in ipairs(HANDS) do
     local weapon = weaponIn(hand.slot)
     if weapon then
       tinsert(list, { label = hand.label, slot = hand.slot, weapon = weapon,
-        poisoned = state[hand.slot] })
+        poisoned = state[hand.slot], left = shortTime(state.left and state.left[hand.slot]) })
     end
   end
-  for _, e in ipairs(swapWeapons()) do tinsert(list, e) end
+  for _, e in ipairs(swapWeapons()) do
+    e.left = lineTime(e.line)
+    tinsert(list, e)
+  end
   return list
+end
+
+-- The small panel's timers change every second without a rebuild: only their text.
+local function showTimers(show, small)
+  for idx, row in ipairs(rows) do
+    local left = small and show[idx] and show[idx].left
+    if left then
+      row.timer:SetText(left)
+      row.timer:Show()
+    else
+      row.timer:Hide()
+    end
+  end
 end
 
 local function layout()
@@ -352,7 +395,10 @@ local function layout()
   end
   for _, p in ipairs(poisons) do tinsert(parts, p.id .. "x" .. p.count) end
   local key = table.concat(parts, ",")
-  if key == lastKey then return end
+  if key == lastKey then
+    showTimers(show, small)
+    return
+  end
   lastKey = key
   log("layout %s%s", key, #show > 0 and "" or " (hidden)")
 
@@ -442,6 +488,7 @@ local function layout()
   end
   panel:SetSize(width + 2 * PAD + 4, #show * ICON + (#show - 1) * ROW_GAP + 2 * PAD)
   panel:Show()
+  showTimers(show, small)
 end
 
 -- Events ---------------------------------------------------------------------------
