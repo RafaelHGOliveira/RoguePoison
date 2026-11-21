@@ -33,6 +33,15 @@ poison or the weapon icon for its tooltip.
 - You are out of combat. The game does not let an addon show, hide or change click
   buttons in combat, so the bar hides when a fight starts and comes back when it ends.
 
+## Mini panel
+
+`/rpoison mini` shrinks the bar into a small panel you can leave in a corner: weapon
+icons and poison buttons, no texts. It lists every weapon, poisoned or not, so you can
+swap a poison whenever you are out of combat; the red glow marks a weapon with no
+poison. Drag it by its edge or a weapon icon; the spot is saved per character. Hover a
+weapon icon to see which hand it is in and the poison on it. `/rpoison mini` again goes
+back to the bar.
+
 ## Works with WeaponSwap
 
 [WeaponSwap](https://www.curseforge.com/wow/addons/rogue-weaponswap) keeps a dagger in
@@ -51,6 +60,7 @@ Copy the `RoguePoison` folder to
 | Command | |
 |---|---|
 | `/rpoison` | say which weapons have a poison |
+| `/rpoison mini` | turn the small panel on or off |
 | `/rpoison test` | show the bar on poisoned weapons too, to see it or replace a poison |
 | `/rpoison debug` | turn the debug log on or off |
 

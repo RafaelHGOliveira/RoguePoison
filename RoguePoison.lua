@@ -10,6 +10,10 @@
 -- and that the tooltip scan below finds the poison on a weapon in the bags.
 -- Secure buttons cannot be moved, shown or hidden in combat, so the bar is laid out only
 -- out of combat and a state driver hides it while you fight.
+--
+-- /rpoison mini turns the same panel into a small one you drag to a corner: smaller, no
+-- texts, and it lists every weapon, poisoned or not, so a poison can be swapped any time.
+-- The red glow stays only on a weapon with no poison.
 
 local GetItemInfoInstant = GetItemInfoInstant or C_Item.GetItemInfoInstant
 local GetItemCount = GetItemCount or C_Item.GetItemCount
@@ -33,6 +37,7 @@ local MAX_ROWS = 4 -- main hand, off hand, WeaponSwap's dagger and sword
 local ICON, BUTTON, GAP, PAD, ROW_GAP = 36, 32, 4, 10, 8
 -- Instant Poison, the first one, requires level 20 (kb item 6947).
 local POISON_LEVEL = 20
+local MINI_SCALE = 0.7
 
 local HANDS = {
   { slot = 16, label = "Main hand" },
@@ -172,6 +177,35 @@ if panel.SetBackdrop then
 end
 panel:Hide()
 
+-- Mini mode: the panel is dragged on its own and its top-left corner saved
+-- (RoguePoisonDB.pos). Out of combat only: it holds secure buttons.
+panel:SetMovable(true)
+panel:SetClampedToScreen(true)
+panel:RegisterForDrag("LeftButton")
+local function dragStart()
+  if RoguePoisonDB.mini and not InCombatLockdown() then panel:StartMoving() end
+end
+local function dragStop()
+  panel:StopMovingOrSizing()
+  if not RoguePoisonDB.mini then return end
+  RoguePoisonDB.pos = { x = panel:GetLeft(), y = panel:GetTop() }
+  log("mini moved to %.0f, %.0f", RoguePoisonDB.pos.x, RoguePoisonDB.pos.y)
+end
+panel:SetScript("OnDragStart", dragStart)
+panel:SetScript("OnDragStop", dragStop)
+
+local function placePanel()
+  local pos = RoguePoisonDB.mini and RoguePoisonDB.pos
+  panel:ClearAllPoints()
+  panel:SetScale(RoguePoisonDB.mini and MINI_SCALE or 1)
+  panel:EnableMouse(RoguePoisonDB.mini and true or false) -- the bar lets clicks through
+  if pos then
+    panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
+  else
+    panel:SetPoint("TOP")
+  end
+end
+
 -- Icon cropped to drop the built-in edge, inside a 1 px black frame.
 local function makeIcon(parent, layer, size)
   local icon = parent:CreateTexture(nil, layer)
@@ -220,6 +254,10 @@ for i = 1, MAX_ROWS do
   local hover = CreateFrame("Frame", nil, row)
   hover:SetAllPoints(row.weapon)
   hover:EnableMouse(true)
+  -- In mini mode the weapon icon is most of what is not a button: drag from it too.
+  hover:RegisterForDrag("LeftButton")
+  hover:SetScript("OnDragStart", dragStart)
+  hover:SetScript("OnDragStop", dragStop)
   hover:SetScript("OnEnter", function(self)
     local e = row.entry
     if not e then return end
@@ -228,6 +266,9 @@ for i = 1, MAX_ROWS do
       GameTooltip:SetBagItem(e.bag, e.slot)
     else
       GameTooltip:SetInventoryItem("player", e.slot)
+    end
+    if RoguePoisonDB.mini then -- the texts that say where the weapon is are hidden
+      GameTooltip:AddLine(e.label .. (e.poisoned and "" or ": no poison"), 1, 0.35, 0.35)
     end
     GameTooltip:Show()
   end)
@@ -246,6 +287,7 @@ for i = 1, MAX_ROWS do
   fade:SetToAlpha(1)
   fade:SetDuration(0.8)
   row:SetScript("OnShow", function() pulse:Play() end)
+  row.glow = glow
 
   row.text = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   row.text:SetPoint("LEFT", row.weapon, "RIGHT", 8, 0)
@@ -285,23 +327,26 @@ local function layout()
   local state = poisoned()
   local poisons = bagPoisons()
   local isRogue = select(2, UnitClass("player")) == "ROGUE"
+  local mini = RoguePoisonDB and RoguePoisonDB.mini -- events can come before PLAYER_LOGIN
   local show = {}
   if state and isRogue and (#poisons > 0 or UnitLevel("player") >= POISON_LEVEL) then
     for _, e in ipairs(watched(state)) do
-      if testMode or not e.poisoned then tinsert(show, e) end
+      if testMode or mini or not e.poisoned then tinsert(show, e) end
     end
   end
 
-  -- Skip the rebuild when nothing changed (the ticker calls this every second).
-  local parts = {}
+  -- Skip the rebuild when nothing changed (the ticker calls this every second). In mini
+  -- mode a poisoned weapon stays listed, so its poisoned state is part of the key.
+  local parts = { mini and "mini" or "bar" }
   for _, e in ipairs(show) do
-    tinsert(parts, (e.bag and (e.bag .. "/") or "") .. e.slot .. ":" .. e.weapon)
+    tinsert(parts, (e.bag and (e.bag .. "/") or "") .. e.slot .. ":" .. e.weapon
+      .. (e.poisoned and "p" or ""))
   end
   for _, p in ipairs(poisons) do tinsert(parts, p.id .. "x" .. p.count) end
   local key = table.concat(parts, ",")
   if key == lastKey then return end
   lastKey = key
-  log("layout %s", key ~= "" and key or "(hidden)")
+  log("layout %s%s", key, #show > 0 and "" or " (hidden)")
 
   for _, row in ipairs(rows) do
     row:Hide()
@@ -348,13 +393,21 @@ local function layout()
     if e.bag then
       log("%s %d/%d tooltip poison line: %s", e.label, e.bag, e.slot, tostring(e.line))
     end
-    textWidth = math.max(textWidth, row.text:GetStringWidth())
+    if mini then
+      row.text:Hide()
+      if e.poisoned then row.glow:Hide() else row.glow:Show() end
+    else
+      row.text:Show()
+      row.glow:Show()
+      textWidth = math.max(textWidth, row.text:GetStringWidth())
+    end
   end
 
-  -- Weapons one under the other: icon, texts, then the poisons.
+  -- Weapons one under the other: icon, texts (not in mini mode), then the poisons.
   local n = math.min(#poisons, MAX_BUTTONS)
-  local buttonsX = ICON + 8 + textWidth + 16
-  local width = n > 0 and (buttonsX + n * BUTTON + (n - 1) * GAP) or (ICON + 8 + textWidth)
+  local textCol = mini and 0 or (8 + textWidth)
+  local buttonsX = ICON + textCol + (mini and 8 or 16)
+  local width = n > 0 and (buttonsX + n * BUTTON + (n - 1) * GAP) or (ICON + textCol)
   for idx, e in ipairs(show) do
     local row = rows[idx]
     for j, b in ipairs(row.buttons) do
@@ -395,6 +448,7 @@ events:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
     RoguePoisonDB = RoguePoisonDB or {}
     RoguePoisonDB.log = {}
+    placePanel()
     log("login, interface %s, WeaponSwap %s", tostring(select(4, GetBuildInfo())),
       type(WeaponSwapDB) == "table" and "found" or "not found")
     -- A poison wearing off fires no event every client sends, so check each second too.
@@ -409,6 +463,17 @@ SlashCmdList.ROGUEPOISON = function(msg)
   if msg == "debug" then
     RoguePoisonDB.debug = not RoguePoisonDB.debug
     say("debug log " .. (RoguePoisonDB.debug and "on (/reload saves it)" or "off"))
+  elseif msg == "mini" then
+    if InCombatLockdown() then
+      say("leave combat first")
+      return
+    end
+    RoguePoisonDB.mini = not RoguePoisonDB.mini
+    placePanel()
+    lastKey = nil
+    layout()
+    say("mini mode " .. (RoguePoisonDB.mini and "on: drag it by its edge or a weapon icon"
+      or "off"))
   elseif msg == "test" then
     testMode = not testMode
     lastKey = nil
@@ -426,6 +491,6 @@ SlashCmdList.ROGUEPOISON = function(msg)
         say(format("%s: %s", e.label, e.line or (e.poisoned and "poisoned" or "no poison")))
       end
     end
-    say("/rpoison test shows the bar on poisoned weapons too; /rpoison debug logs to SavedVariables.")
+    say("/rpoison mini: small movable panel; /rpoison test shows the bar on poisoned weapons too; /rpoison debug logs to SavedVariables.")
   end
 end
