@@ -234,7 +234,7 @@ g.chat = lua.table()
 g.SlashCmdList.ROGUEPOISON("")
 assert "cannot read your weapon enchants" in g.chat[1], g.chat[1]
 
-# Mini mode: every weapon listed, no texts, glow only on the bare one.
+# Mini mode: every weapon poisoned -> small panel listing them all; one bare -> full bar.
 g.chat = lua.table()
 g.SlashCmdList.ROGUEPOISON("mini")
 assert g.RoguePoisonDB.mini is True and "mini mode on" in g.chat[1], g.chat[1]
@@ -244,9 +244,13 @@ check("mini: everything poisoned, still listed to swap", True,
       "-/16:item:2892 -/16:item:6947 -/17:item:2892 -/17:item:6947 0/7:item:2892 0/7:item:6947", [])
 assert g.glowCount() == 0, g.glowCount()
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, oh=True)
-check("mini: main hand bare", True,
-      "-/16:item:2892 -/16:item:6947 -/17:item:2892 -/17:item:6947", [])
+check("mini: main hand bare, back to the full bar with only that weapon", True,
+      "-/16:item:2892 -/16:item:6947", ["item200 / Main hand: no poison"])
 assert g.glowCount() == 1, g.glowCount()
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True)
+check("mini: poisoned again, small panel again", True,
+      "-/16:item:2892 -/16:item:6947 -/17:item:2892 -/17:item:6947", [])
+assert g.glowCount() == 0, g.glowCount()
 setup(inv={16: SWORD}, counts=POISONS, mh=True, cls="WARRIOR")
 check("mini: not a rogue", False)
 g.SlashCmdList.ROGUEPOISON("mini")

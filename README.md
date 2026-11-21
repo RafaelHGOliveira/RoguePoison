@@ -35,12 +35,12 @@ poison or the weapon icon for its tooltip.
 
 ## Mini panel
 
-`/rpoison mini` shrinks the bar into a small panel you can leave in a corner: weapon
-icons and poison buttons, no texts. It lists every weapon, poisoned or not, so you can
-swap a poison whenever you are out of combat; the red glow marks a weapon with no
-poison. Drag it by its edge or a weapon icon; the spot is saved per character. Hover a
-weapon icon to see which hand it is in and the poison on it. `/rpoison mini` again goes
-back to the bar.
+With `/rpoison mini`, once every weapon has a poison the bar turns into a small panel
+you can leave in a corner: weapon icons and poison buttons, no texts, so you can swap a
+poison whenever you are out of combat. When a weapon loses its poison, the full bar
+comes back at the top. Drag the small panel by its edge or a weapon icon; the spot is
+saved per character. Hover a weapon icon to see which hand it is in and the poison on
+it. `/rpoison mini` again turns it off.
 
 ## Works with WeaponSwap
 
