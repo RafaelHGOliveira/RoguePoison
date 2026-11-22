@@ -11,9 +11,9 @@
 -- Secure buttons cannot be moved, shown or hidden in combat, so the bar is laid out only
 -- out of combat and a state driver hides it while you fight.
 --
--- /rpoison mini: the same panel turns small, with no texts, sits where you dragged it and
--- lists every weapon, so a poison can be swapped any time. It stays small when a weapon
--- loses its poison: that weapon's icon gets the red glow (Rafael, 2026-11-22). Each
+-- /rpoison mini: once every weapon has a poison, the same panel turns small, with no
+-- texts, sits where you dragged it and lists every weapon, so a poison can be swapped any
+-- time. When a weapon loses its poison it goes back to the full bar at the top. Each
 -- weapon icon there shows the poison's time left.
 
 local GetItemInfoInstant = GetItemInfoInstant or C_Item.GetItemInfoInstant
@@ -377,7 +377,10 @@ local function layout()
   if state and isRogue and (#poisons > 0 or UnitLevel("player") >= POISON_LEVEL) then
     list = watched(state)
   end
-  local small = (mini and #list > 0) and true or false
+  local bare = false
+  for _, e in ipairs(list) do bare = bare or not e.poisoned end
+  -- Mini mode shows the small panel only while every weapon has a poison.
+  local small = (mini and #list > 0 and not bare) and true or false
   local show = {}
   for _, e in ipairs(list) do
     if testMode or small or not e.poisoned then tinsert(show, e) end
@@ -445,9 +448,9 @@ local function layout()
     if e.bag then
       log("%s %d/%d tooltip poison line: %s", e.label, e.bag, e.slot, tostring(e.line))
     end
-    if small then -- no texts; the glow only on a weapon without poison
+    if small then -- every weapon has a poison: no texts, no glow
       row.text:Hide()
-      if e.poisoned then row.glow:Hide() else row.glow:Show() end
+      row.glow:Hide()
     else
       row.text:Show()
       row.glow:Show()
@@ -524,7 +527,7 @@ SlashCmdList.ROGUEPOISON = function(msg)
     lastKey = nil
     layout()
     say("mini mode " .. (RoguePoisonDB.mini
-      and "on: the bar stays small; drag it by its edge or a weapon icon"
+      and "on: with every weapon poisoned the bar turns small; drag it by its edge or a weapon icon"
       or "off"))
   elseif msg == "test" then
     testMode = not testMode
@@ -543,6 +546,6 @@ SlashCmdList.ROGUEPOISON = function(msg)
         say(format("%s: %s", e.label, e.line or (e.poisoned and "poisoned" or "no poison")))
       end
     end
-    say("/rpoison mini: small movable panel that lists every weapon; /rpoison test shows the bar on poisoned weapons too; /rpoison debug logs to SavedVariables.")
+    say("/rpoison mini: small movable panel once every weapon is poisoned; /rpoison test shows the bar on poisoned weapons too; /rpoison debug logs to SavedVariables.")
   end
 end

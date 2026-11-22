@@ -35,10 +35,11 @@ poison or the weapon icon for its tooltip.
 
 ## Mini panel
 
-With `/rpoison mini`, the bar turns into a small panel you can leave in a corner: weapon
-icons and poison buttons, no texts, so you can swap a poison whenever you are out of
-combat. Each weapon icon shows the poison's time left (`29m`, `45s`). When a weapon loses
-its poison, the panel stays small and that weapon's icon glows red. Drag the small panel by its edge or a weapon icon; the spot is
+With `/rpoison mini`, once every weapon has a poison the bar turns into a small panel
+you can leave in a corner: weapon icons and poison buttons, no texts, so you can swap a
+poison whenever you are out of combat. Each weapon icon shows the poison's time left
+(`29m`, `45s`). When a weapon loses its poison, the full bar
+comes back at the top. Drag the small panel by its edge or a weapon icon; the spot is
 saved per character. Hover a weapon icon to see which hand it is in and the poison on
 it. `/rpoison mini` again turns it off.
 

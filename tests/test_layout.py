@@ -245,7 +245,7 @@ g.chat = lua.table()
 g.SlashCmdList.ROGUEPOISON("")
 assert "cannot read your weapon enchants" in g.chat[1], g.chat[1]
 
-# Mini mode: small panel listing every weapon, poisoned or not; a bare one glows.
+# Mini mode: every weapon poisoned -> small panel listing them all; one bare -> full bar.
 g.chat = lua.table()
 g.SlashCmdList.ROGUEPOISON("mini")
 assert g.RoguePoisonDB.mini is True and "mini mode on" in g.chat[1], g.chat[1]
@@ -261,10 +261,10 @@ check("mini: timers in hand from GetWeaponEnchantInfo", True,
 assert g.timerTexts() == "30m 45s", g.timerTexts()
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=1681000, oh_left=44000)
 assert g.timerTexts() == "29m 44s", "timers tick without a rebuild: " + g.timerTexts()
-setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, oh=True, oh_left=44000)
-check("mini: main hand bare, still the small panel with both weapons", True,
-      "-/16:item:2892 -/16:item:6947 -/17:item:2892 -/17:item:6947", [])
-assert g.timerTexts() == "44s", "timer only on the poisoned weapon: " + g.timerTexts()
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, oh=True)
+check("mini: main hand bare, back to the full bar with only that weapon", True,
+      "-/16:item:2892 -/16:item:6947", ["item200 / Main hand: no poison"])
+assert g.timerTexts() == "", "no timers on the full bar: " + g.timerTexts()
 assert g.glowCount() == 1, g.glowCount()
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True)
 check("mini: poisoned again, small panel again", True,
