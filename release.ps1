@@ -48,7 +48,7 @@ $upload = Invoke-RestMethod -Method Post -Headers $headers `
 "CurseForge file $($upload.id)"
 
 # Wago pulls releases from GitHub (project qGYB2ENg).
-$pre = if ($ReleaseType -eq 'release') { @() } else { @('--prerelease') }
+$pre = @(if ($ReleaseType -ne 'release') { '--prerelease' })
 gh release create "v$Version" --title "Rogue Poison $Version" --notes-file $Changelog @pre; Assert-Ok 'gh release'
 
 Copy-Item RoguePoison.lua, RoguePoison.toc $AddOns
