@@ -47,7 +47,7 @@ $upload = Invoke-RestMethod -Method Post -Headers $headers `
   -Form @{ metadata = $metadata; file = Get-Item $zip }
 "CurseForge file $($upload.id)"
 
-# The GitHub release triggers .github/workflows/wago.yml, which uploads to Wago.
+# Wago pulls releases from GitHub (project qGYB2ENg).
 $pre = if ($ReleaseType -eq 'release') { @() } else { @('--prerelease') }
 gh release create "v$Version" --title "Rogue Poison $Version" --notes-file $Changelog @pre; Assert-Ok 'gh release'
 

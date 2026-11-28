@@ -22,9 +22,7 @@ on the click is only known from a test in game.
 `pwsh -NoProfile -File release.ps1 <version> <changelog.md>`, beta unless `-ReleaseType release`.
 It runs the test, bumps the `.toc`, commits "Release X", tags, pushes, uploads the
 `git archive` zip to CurseForge, creates the GitHub release (pre-release when beta) and
-copies the files into the game. The GitHub release runs `.github/workflows/wago.yml`, which
-uploads the same zip to Wago (project `qGYB2ENg`, `X-Wago-ID` in the `.toc`, secret
-`WAGO_API_TOKEN`); check it with `gh run list --workflow wago.yml`. Before running
+copies the files into the game. Wago (project `qGYB2ENg`) pulls the GitHub release. Before running
 anything heavy, check that the game is not running (see the global instructions).
 
 ## Debug log
