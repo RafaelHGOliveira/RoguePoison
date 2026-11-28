@@ -1,6 +1,6 @@
 # Rogue Poison
 
-<p align="center"><img src="Media/logo.png" width="200" alt="Rogue Poison logo"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/RafaelHGOliveira/RoguePoison/main/Media/logo.png" width="200" alt="Rogue Poison logo"></p>
 
 A rogue addon for [WoW Forever](https://www.wowhead.com/forever). When a weapon you
 hold has no poison, a bar at the top of the screen says which one and shows the

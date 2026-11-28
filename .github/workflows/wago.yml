@@ -1,0 +1,31 @@
+# A published GitHub release uploads the tag's zip to Wago: beta when marked pre-release,
+# stable otherwise; the release notes are the changelog. Needs the WAGO_API_TOKEN secret.
+name: Wago
+on:
+  release:
+    types: [published]
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Upload to Wago
+        env:
+          WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+          NOTES: ${{ github.event.release.body }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          id=$(sed -n 's/^## X-Wago-ID: *\([^[:space:]]*\).*/\1/p' RoguePoison.toc)
+          version=${TAG#v}
+          git archive --format=zip --prefix=RoguePoison/ -o addon.zip "$TAG"
+          patch=$(curl -fsS https://addons.wago.io/api/data/game | jq -r '.live_patches.supported_forever_patches')
+          stability=$([ "$PRERELEASE" = true ] && echo beta || echo stable)
+          jq -n --arg label "$version" --arg stability "$stability" --arg changelog "$NOTES" --arg patch "$patch" \
+            '{label: $label, stability: $stability, changelog: $changelog, supported_forever_patches: [$patch]}' > metadata.json
+          curl -fsS -H "Authorization: Bearer $WAGO_API_TOKEN" -H "Accept: application/json" \
+            -F "metadata=<metadata.json" -F "file=@addon.zip" \
+            "https://addons.wago.io/api/projects/$id/version"

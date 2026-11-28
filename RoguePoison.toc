@@ -4,6 +4,7 @@
 ## Version: 0.2.0
 ## IconTexture: Interface\AddOns\RoguePoison\Media\icon
 ## X-Curse-Project-ID: 1817450
+## X-Wago-ID: qGYB2ENg
 ## SavedVariablesPerCharacter: RoguePoisonDB
 ## OptionalDeps: WeaponSwap
 
