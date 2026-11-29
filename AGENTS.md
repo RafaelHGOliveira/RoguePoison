@@ -21,7 +21,7 @@ on the click is only known from a test in game.
 
 `pwsh -NoProfile -File release.ps1 <version> <changelog.md>`, beta unless `-ReleaseType release`.
 It runs the test, bumps the `.toc`, commits "Release X", tags, pushes, uploads the
-`git archive` zip to CurseForge, creates the GitHub release (pre-release when beta) and
+`git archive` zip to CurseForge, creates the GitHub release with the zip attached (pre-release when beta; the WowUp Hub installs that zip) and
 copies the files into the game. Wago (project `qGYB2ENg`) pulls the GitHub release. Before running
 anything heavy, check that the game is not running (see the global instructions).
 

@@ -47,9 +47,9 @@ $upload = Invoke-RestMethod -Method Post -Headers $headers `
   -Form @{ metadata = $metadata; file = Get-Item $zip }
 "CurseForge file $($upload.id)"
 
-# Wago pulls releases from GitHub (project qGYB2ENg).
+# Wago pulls releases from GitHub (project qGYB2ENg); the WowUp Hub installs the zip attached to it.
 $pre = @(if ($ReleaseType -ne 'release') { '--prerelease' })
-gh release create "v$Version" --title "Rogue Poison $Version" --notes-file $Changelog @pre; Assert-Ok 'gh release'
+gh release create "v$Version" $zip --title "Rogue Poison $Version" --notes-file $Changelog @pre; Assert-Ok 'gh release'
 
 Copy-Item RoguePoison.lua, RoguePoison.toc $AddOns
 Copy-Item Media\icon.tga (Join-Path $AddOns Media)
