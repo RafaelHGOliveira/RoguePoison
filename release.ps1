@@ -27,6 +27,8 @@ $toc = Get-Content -Raw RoguePoison.toc
 $bumped = $toc -replace '(?m)^## Version: .*$', "## Version: $Version"
 if ($bumped -ceq $toc) { throw "RoguePoison.toc already says $Version" }
 Set-Content RoguePoison.toc $bumped -NoNewline
+# The TOCs for the other clients carry the same version.
+Get-ChildItem RoguePoison_*.toc | ForEach-Object { (Get-Content -Raw $_) -replace '(?m)^## Version: .*$', "## Version: $Version" | Set-Content $_ -NoNewline }
 git commit -q -am "Release $Version"; Assert-Ok 'commit'
 git tag "v$Version"; Assert-Ok 'tag'
 git push -q origin main --tags; Assert-Ok 'push'
@@ -51,6 +53,6 @@ $upload = Invoke-RestMethod -Method Post -Headers $headers `
 $pre = @(if ($ReleaseType -ne 'release') { '--prerelease' })
 gh release create "v$Version" $zip --title "Rogue Poison $Version" --notes-file $Changelog @pre; Assert-Ok 'gh release'
 
-Copy-Item RoguePoison.lua, RoguePoison.toc $AddOns
+Copy-Item RoguePoison.lua, RoguePoison*.toc $AddOns
 Copy-Item Media\icon.tga (Join-Path $AddOns Media)
 "v$Version released and copied to $AddOns"
