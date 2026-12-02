@@ -4,10 +4,10 @@
 param(
   [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
   [Parameter(Mandatory)][string]$Changelog,
-  [ValidateSet('alpha', 'beta', 'release')][string]$ReleaseType = 'beta'
+  [ValidateSet('alpha', 'beta', 'release')][string]$ReleaseType = 'beta',
+  [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
 
 $ProjectId = 1817450
 $GameVersion = 17053 # WoW Forever 1.60.1 on CurseForge
@@ -16,10 +16,37 @@ $AddOns = 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\R
 
 function Assert-Ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" } }
 
-$notes = Get-Content -Raw $Changelog
+if (-not [IO.Path]::IsPathRooted($Changelog)) { $Changelog = Join-Path $PSScriptRoot $Changelog }
+$notes = Get-Content -Raw -LiteralPath $Changelog
+$tag = "v$Version"
+$zip = Join-Path ([IO.Path]::GetTempPath()) "RoguePoison-$Version.zip"
+$metadata = @{
+  changelog     = $notes
+  changelogType = 'markdown'
+  displayName   = "Rogue Poison $Version"
+  gameVersions  = @($GameVersion)
+  releaseType   = $ReleaseType
+}
+$ghArgs = @('release', 'create', $tag, $zip, '--title', $metadata.displayName, '--notes-file', $Changelog)
+if ($ReleaseType -ne 'release') { $ghArgs += '--prerelease' }
+if ($DryRun) {
+  [ordered]@{
+    curseForgeProject = $ProjectId
+    curseForgeMetadata = $metadata
+    githubArguments = $ghArgs
+  } | ConvertTo-Json -Depth 4
+  return
+}
+
+Set-Location $PSScriptRoot
 if (git status --porcelain) { throw 'working tree is not clean: commit or stash first' }
 if ((git branch --show-current) -ne 'main') { throw 'not on main' }
-if (git tag --list "v$Version") { throw "tag v$Version already exists" }
+if (git tag --list $tag) { throw "tag $tag already exists" }
+
+& "$PSScriptRoot/tests/test_release.ps1"
+gh auth status --active --hostname github.com *> $null; Assert-Ok 'GitHub authentication'
+$token = (Get-Content -Raw $TokenFile).Trim()
+if (-not $token) { throw 'CurseForge token is empty' }
 
 uv run -q tests/test_layout.py; Assert-Ok 'tests'
 
@@ -28,28 +55,18 @@ $bumped = $toc -replace '(?m)^## Version: .*$', "## Version: $Version"
 if ($bumped -ceq $toc) { throw "RoguePoison.toc already says $Version" }
 Set-Content RoguePoison.toc $bumped -NoNewline
 git commit -q -am "Release $Version"; Assert-Ok 'commit'
-git tag "v$Version"; Assert-Ok 'tag'
-git push -q origin main --tags; Assert-Ok 'push'
+git archive --format=zip --prefix=RoguePoison/ -o $zip HEAD; Assert-Ok 'archive'
+git tag $tag; Assert-Ok 'tag'
+git push -q --atomic origin main "refs/tags/$tag"; Assert-Ok 'push'
 
-$zip = Join-Path ([IO.Path]::GetTempPath()) "RoguePoison-$Version.zip"
-git archive --format=zip --prefix=RoguePoison/ -o $zip "v$Version"; Assert-Ok 'archive'
-
-$metadata = @{
-  changelog     = $notes
-  changelogType = 'markdown'
-  displayName   = "Rogue Poison $Version"
-  gameVersions  = @($GameVersion)
-  releaseType   = $ReleaseType
-} | ConvertTo-Json -Compress
-$headers = @{ 'X-Api-Token' = (Get-Content -Raw $TokenFile).Trim() }
+$headers = @{ 'X-Api-Token' = $token }
 $upload = Invoke-RestMethod -Method Post -Headers $headers `
   -Uri "https://wow.curseforge.com/api/projects/$ProjectId/upload-file" `
-  -Form @{ metadata = $metadata; file = Get-Item $zip }
+  -Form @{ metadata = ($metadata | ConvertTo-Json -Compress); file = Get-Item $zip }
 "CurseForge file $($upload.id)"
 
 # Wago pulls releases from GitHub (project qGYB2ENg); the WowUp Hub installs the zip attached to it.
-$pre = @(if ($ReleaseType -ne 'release') { '--prerelease' })
-gh release create "v$Version" $zip --title "Rogue Poison $Version" --notes-file $Changelog @pre; Assert-Ok 'gh release'
+gh @ghArgs; Assert-Ok "GitHub release after CurseForge file $($upload.id)"
 
 Copy-Item RoguePoison.lua, RoguePoison.toc $AddOns
 Copy-Item Media\icon.tga (Join-Path $AddOns Media)

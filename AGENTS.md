@@ -19,6 +19,9 @@ on the click is only known from a test in game.
 
 ## Release
 
+Pass `-DryRun` to preview the CurseForge metadata and the exact GitHub arguments.
+Run `pwsh -NoProfile -File tests/test_release.ps1` after changing the release script.
+
 `pwsh -NoProfile -File release.ps1 <version> <changelog.md>`, beta unless `-ReleaseType release`.
 It runs the test, bumps the `.toc`, commits "Release X", tags, pushes, uploads the
 `git archive` zip to CurseForge, creates the GitHub release with the zip attached (pre-release when beta; the WowUp Hub installs that zip) and
