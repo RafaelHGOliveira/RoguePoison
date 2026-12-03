@@ -20,6 +20,12 @@ colour, and the poisons lined up on the right. A click on the main-hand row alwa
 the main hand. The number on a button is how many you carry. Hover a
 poison or the weapon icon for its tooltip.
 
+Out of combat, click the gear to lock the full bar and mini panel independently, toggle
+mini mode, or set the full bar scale from 50% to 150%. Drag the slider or type a percentage
+and press Enter. To move either unlocked layout, drag its background or a weapon icon.
+Drag the settings window by its title. Settings are saved per character. **Reset defaults**
+unlocks both layouts, enables mini mode and restores the default size and both positions.
+
 ## When it shows
 
 - You are a rogue, and either you carry a poison or you are level 20 or higher
@@ -35,13 +41,13 @@ poison or the weapon icon for its tooltip.
 
 ## Mini panel
 
-With `/rpoison mini`, once every weapon has a poison the bar turns into a small panel
+Mini mode is on by default. Once every weapon has a poison, the bar turns into a small panel
 you can leave in a corner: weapon icons and poison buttons, no texts, so you can swap a
 poison whenever you are out of combat. Each weapon icon shows the poison's time left
 (`29m`, `45s`). When a weapon loses its poison, the full bar
-comes back at the top. Drag the small panel by its edge or a weapon icon; the spot is
-saved per character. Hover a weapon icon to see which hand it is in and the poison on
-it. `/rpoison mini` again turns it off.
+comes back in its own position. Drag the small panel by its edge or a weapon icon;
+its spot is saved separately per character. Hover a weapon icon to see which hand it
+is in and the poison on it. Use `/rpoison mini` to toggle mini mode.
 
 ## Works with WeaponSwap
 
@@ -62,6 +68,8 @@ Copy the `RoguePoison` folder to
 |---|---|
 | `/rpoison` | say which weapons have a poison |
 | `/rpoison mini` | turn the small panel on or off |
+| `/rpoison scale 75` | set the full bar's size as a percentage |
+| `/rpoison reset` | restore the full bar's position and size |
 | `/rpoison test` | show the bar on poisoned weapons too, to see it or replace a poison |
 | `/rpoison debug` | turn the debug log on or off |
 

@@ -58,8 +58,9 @@ ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 }, [2] = { r = 0.1, g = 1, b
 C_Timer = { NewTicker = function() end }
 function RegisterStateDriver() end
 SlashCmdList = {}
+UISpecialFrames = {}
 
--- Frames: Show/Hide, attributes and scripts are recorded; any other method is a no-op.
+-- Frames record layout, visibility, attributes and scripts; other methods are no-ops.
 frames = {}
 local M = {}
 local function noop() end
@@ -70,11 +71,38 @@ local function newFrame(parent, template)
   return f
 end
 function M:Show() self.shown = true end
-function M:Hide() self.shown = false end
+function M:Hide()
+  local wasShown = self.shown
+  self.shown = false
+  if wasShown and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
 function M:IsShown() return self.shown end
 function M:SetAttribute(k, v) self.attr[k] = v end
 function M:GetAttribute(k) return self.attr[k] end
 function M:SetScript(what, fn) self.scripts[what] = fn end
+function M:EnableMouse(enabled) self.mouseEnabled = enabled end
+function M:RegisterForDrag(button) self.dragButton = button end
+function M:SetPoint(...) self.point = { ... } end
+function M:SetScale(scale) self.scale = scale end
+function M:GetScale() return self.scale end
+function M:GetLeft() return self.left end
+function M:GetTop() return self.top end
+function M:GetRight() return self.right end
+function M:GetBottom() return self.bottom end
+function M:SetSize(width, height) self.width, self.height = width, height end
+function M:GetHeight() return self.height end
+function M:SetChecked(value) self.checked = value end
+function M:GetChecked() return self.checked end
+function M:ClearFocus() self.focused = false end
+function M:SetValue(value)
+  self.value = value
+  if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, value, false) end
+end
+function M:StartMoving() assert(not state.combat); self.moving = true end
+function M:StopMovingOrSizing()
+  assert(self == RoguePoisonSettings or not state.combat)
+  self.moving = false
+end
 function M:CreateTexture() return newFrame(self) end
 function M:CreateFontString() return newFrame(self) end
 function M:CreateAnimationGroup() return newFrame(self) end
@@ -97,8 +125,9 @@ function M:SetBagItem(bag, slot)
   end
 end
 UIParent, WorldFrame = newFrame(), newFrame()
-function CreateFrame(_, name, parent, template)
+function CreateFrame(kind, name, parent, template)
   local f = newFrame(parent, template)
+  f.kind = kind
   if name then _G[name] = f end
   return f
 end
@@ -112,11 +141,33 @@ function visible(f)
   return true
 end
 
--- The panel (the bar's only child frame) is shown.
-function panelShown()
+-- The panel is the bar's only child frame.
+function poisonPanel()
   for _, f in ipairs(frames) do
-    if rawget(f, "parent") == RoguePoisonBar then return visible(f) end
+    if rawget(f, "parent") == RoguePoisonBar then return f end
   end
+end
+function panelShown() return visible(poisonPanel()) end
+
+function startDrag(f)
+  if visible(f) and f.mouseEnabled and f.dragButton == "LeftButton" and f.scripts.OnDragStart then
+    f.scripts.OnDragStart(f)
+    return rawget(f, "moving") == true
+  end
+  return false
+end
+
+function settingsWidgets()
+  local out = {}
+  for _, f in ipairs(frames) do
+    if rawget(f, "parent") == RoguePoisonSettings then
+      if f.kind == "CheckButton" then tinsert(out, f) end
+      if f.kind == "Slider" then out.slider = f end
+      if f.kind == "EditBox" then out.scaleInput = f end
+      if f.text == "Reset defaults" then out.reset = f end
+    end
+  end
+  return out
 end
 
 -- Visible poison buttons: "bag/slot:item" (bag "-" for an equipped weapon).
@@ -204,6 +255,13 @@ def check(title, expect_shown, expect_buttons="", expect_texts=None):
 POISONS = {INSTANT: 5, DEADLY: 1}
 WS = {"dagger": DAGGER, "sword": SWORD}
 
+setup(inv={16: SWORD}, counts=POISONS, mh=True)
+check("mini enabled by default for an existing character with no preference", True,
+      "-/16:item:2892 -/16:item:6947", [])
+g.SlashCmdList.ROGUEPOISON("mini")
+handler(None, "PLAYER_LOGIN")
+check("explicitly disabling mini is preserved on login", False)
+
 setup(inv={16: SWORD, 17: SWORD2}, bags={"0 7": DAGGER}, counts=POISONS, oh=True, ws=WS)
 check("main hand bare, off hand poisoned, WeaponSwap dagger bare in the bags", True,
       "-/16:item:2892 -/16:item:6947 0/7:item:2892 0/7:item:6947",
@@ -279,5 +337,132 @@ setup(inv={16: SWORD}, counts=POISONS)
 check("mini off: texts and glow back", True, "-/16:item:2892 -/16:item:6947",
       ["item200 / Main hand: no poison"])
 assert g.glowCount() == 1, g.glowCount()
+
+# The full bar can move and scale independently of a previously saved mini position.
+panel = g.poisonPanel()
+icon = next(frame for frame in g.frames.values()
+            if frame.scripts["OnDragStart"] and frame.scripts["OnEnter"])
+command = g.SlashCmdList.ROGUEPOISON
+g.RoguePoisonDB.pos = lua.table_from({"x": 40, "y": 80})
+assert panel.point[1] == "TOP" and panel.scale == 1
+command("scale 75")
+assert panel.scale == 0.75 and g.RoguePoisonDB.barScale == 0.75
+assert g.startDrag(panel), "the full bar background must start a drag"
+panel.left, panel.top = 200, 400
+panel.scripts.OnDragStop(panel)
+assert panel.moving is False
+assert (g.RoguePoisonDB.barPos.x, g.RoguePoisonDB.barPos.y) == (150, 300)
+command("scale 100")
+assert panel.point[1] == "TOPLEFT" and (panel.point[4], panel.point[5]) == (150, 300)
+command("scale 49")
+assert panel.scale == 1
+
+command("mini")
+setup(inv={16: SWORD}, counts=POISONS, mh=True)
+assert panel.scale == 0.7 and (panel.point[4], panel.point[5]) == (40, 80)
+setup(inv={16: SWORD}, counts=POISONS)
+assert panel.scale == 1 and (panel.point[4], panel.point[5]) == (150, 300)
+icon.scripts.OnDragStart()
+g.state.combat = True
+icon.scripts.OnDragStop()
+command("reset")
+assert panel.moving is True and g.RoguePoisonDB.barPos.x == 150
+g.state.combat = False
+handler(None, "PLAYER_REGEN_ENABLED")
+assert panel.moving is False and panel.point[4] == 150
+command("reset")
+assert panel.point[1] == "TOP" and panel.scale == 1
+assert g.RoguePoisonDB.barPos is None and g.RoguePoisonDB.barScale is None
+assert (g.RoguePoisonDB.pos.x, g.RoguePoisonDB.pos.y) == (40, 80)
+
+# Gear settings are applied to the live bar and reset all appearance preferences.
+settings = g.RoguePoisonSettings
+gear = g.RoguePoisonSettingsButton
+widgets = g.settingsWidgets()
+lock, mini_lock, mini = widgets[1], widgets[2], widgets[3]
+slider, scale_input, reset = widgets.slider, widgets.scaleInput, widgets.reset
+panel.right, panel.bottom = 600, 324
+gear.scripts.OnClick()
+assert settings.shown and settings.point[1] == "TOPRIGHT"
+assert g.startDrag(settings), "the settings window must start a drag"
+settings.scripts.OnDragStop(settings)
+assert settings.moving is False
+assert lock.checked is False and mini_lock.checked is False and mini.checked is True
+assert slider.value == 100 and scale_input.text == "100"
+lock.checked = True
+lock.scripts.OnClick(lock)
+icon.scripts.OnDragStart()
+assert panel.moving is False and g.RoguePoisonDB.locked is True
+assert not g.startDrag(panel)
+lock.checked = False
+lock.scripts.OnClick(lock)
+icon.scripts.OnDragStart()
+assert panel.moving is True
+icon.scripts.OnDragStop()
+
+mini_lock.checked = True
+mini_lock.scripts.OnClick(mini_lock)
+assert g.startDrag(panel), "locking mini must leave the full bar movable"
+panel.scripts.OnDragStop(panel)
+setup(inv={16: SWORD}, counts=POISONS, mh=True)
+assert panel.scale == 0.7 and not g.startDrag(panel)
+icon.scripts.OnDragStart()
+assert panel.moving is False
+
+lock.checked = True
+lock.scripts.OnClick(lock)
+mini_lock.checked = False
+mini_lock.scripts.OnClick(mini_lock)
+assert g.startDrag(panel), "unlocking mini must work while the full bar is locked"
+panel.scripts.OnDragStop(panel)
+setup(inv={16: SWORD}, counts=POISONS)
+assert not g.startDrag(panel)
+lock.checked = False
+lock.scripts.OnClick(lock)
+
+slider.scripts.OnValueChanged(slider, 80, True)
+assert panel.scale == 0.8 and g.RoguePoisonDB.barScale == 0.8
+assert scale_input.text == "80"
+assert settings.point[1] == "TOPRIGHT" and settings.point[4] == 600
+command("scale 90")
+assert slider.value == 90 and panel.scale == 0.9 and scale_input.text == "90"
+scale_input.text = "75"
+scale_input.scripts.OnEnterPressed(scale_input)
+assert slider.value == 75 and panel.scale == 0.75
+scale_input.text = "151"
+scale_input.scripts.OnEnterPressed(scale_input)
+assert slider.value == 75 and panel.scale == 0.75 and scale_input.text == "75"
+scale_input.text = "60"
+scale_input.scripts.OnEscapePressed(scale_input)
+assert slider.value == 75 and panel.scale == 0.75 and scale_input.text == "75"
+mini.checked = False
+mini.scripts.OnClick(mini)
+setup(inv={16: SWORD}, counts=POISONS, mh=True)
+assert g.RoguePoisonDB.mini is False and not panel.shown and not settings.shown
+
+setup(inv={16: SWORD}, counts=POISONS)
+g.state.combat = True
+gear.scripts.OnClick()
+assert not settings.shown
+g.state.combat = False
+panel.bottom = 80
+gear.scripts.OnClick()
+assert settings.shown and settings.point[1] == "BOTTOMRIGHT"
+lock.checked = True
+lock.scripts.OnClick(lock)
+mini_lock.checked = True
+mini_lock.scripts.OnClick(mini_lock)
+mini.checked = False
+mini.scripts.OnClick(mini)
+reset.scripts.OnClick()
+assert not settings.shown and panel.point[1] == "TOP" and panel.scale == 1
+assert all(g.RoguePoisonDB[key] is None for key in ("pos", "barPos", "barScale"))
+assert g.RoguePoisonDB.locked is False and g.RoguePoisonDB.miniLocked is False
+setup(inv={16: SWORD}, counts=POISONS, mh=True)
+assert panel.shown and panel.scale == 0.7
+g.RoguePoisonDB = lua.table_from({"locked": True, "debug": True})
+handler(None, "PLAYER_LOGIN")
+assert g.RoguePoisonDB.locked is True and g.RoguePoisonDB.miniLocked is True
+assert g.RoguePoisonDB.debug is True
 
 print("ALL OK")

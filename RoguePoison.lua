@@ -11,9 +11,9 @@
 -- Secure buttons cannot be moved, shown or hidden in combat, so the bar is laid out only
 -- out of combat and a state driver hides it while you fight.
 --
--- /rpoison mini: once every weapon has a poison, the same panel turns small, with no
+-- In mini mode (on by default), once every weapon has a poison the panel turns small, with no
 -- texts, sits where you dragged it and lists every weapon, so a poison can be swapped any
--- time. When a weapon loses its poison it goes back to the full bar at the top. Each
+-- time. When a weapon loses its poison it goes back to the full bar. Each
 -- weapon icon there shows the poison's time left.
 
 local GetItemInfoInstant = GetItemInfoInstant or C_Item.GetItemInfoInstant
@@ -36,6 +36,8 @@ local POISONS = {
 local MAX_BUTTONS = 12
 local MAX_ROWS = 4 -- main hand, off hand, WeaponSwap's dagger and sword
 local ICON, BUTTON, GAP, PAD, ROW_GAP = 36, 32, 4, 10, 8
+local GEAR_SIZE = 18
+local MIN_BAR_PERCENT, MAX_BAR_PERCENT = 50, 150
 -- Instant Poison, the first one, requires level 20 (kb item 6947).
 local POISON_LEVEL = 20
 local MINI_SCALE = 0.7
@@ -183,32 +185,46 @@ if panel.SetBackdrop then
 end
 panel:Hide()
 
--- The small panel is dragged on its own and its top-left corner saved
--- (RoguePoisonDB.pos). Out of combat only: it holds secure buttons.
+-- Save separate positions for the full bar and small panel. Only move them out of
+-- combat: they hold secure buttons.
 local isSmall = false
+local moving = false
 panel:SetMovable(true)
 panel:SetClampedToScreen(true)
 panel:RegisterForDrag("LeftButton")
+local function positionLocked()
+  return RoguePoisonDB and RoguePoisonDB[isSmall and "miniLocked" or "locked"]
+end
 local function dragStart()
-  if isSmall and not InCombatLockdown() then panel:StartMoving() end
+  if InCombatLockdown() or positionLocked() then return end
+  moving = true
+  panel:StartMoving()
 end
 local function dragStop()
+  if not moving or InCombatLockdown() then return end
+  moving = false
   panel:StopMovingOrSizing()
-  if not isSmall then return end
-  RoguePoisonDB.pos = { x = panel:GetLeft(), y = panel:GetTop() }
-  log("mini moved to %.0f, %.0f", RoguePoisonDB.pos.x, RoguePoisonDB.pos.y)
+  -- Keep the mini panel's existing coordinates. For the full bar, save in UIParent
+  -- units so changing the scale keeps the top-left corner in place.
+  local scale = isSmall and 1 or panel:GetScale()
+  local pos = { x = panel:GetLeft() * scale, y = panel:GetTop() * scale }
+  RoguePoisonDB[isSmall and "pos" or "barPos"] = pos
+  log("%s moved to %.0f, %.0f", isSmall and "mini" or "bar", pos.x, pos.y)
 end
 panel:SetScript("OnDragStart", dragStart)
 panel:SetScript("OnDragStop", dragStop)
 
 local function placePanel(small)
   isSmall = small
-  local pos = small and RoguePoisonDB.pos
+  local db = RoguePoisonDB or {}
+  local pos = db[small and "pos" or "barPos"]
+  local scale = small and MINI_SCALE or db.barScale or 1
   panel:ClearAllPoints()
-  panel:SetScale(small and MINI_SCALE or 1)
-  panel:EnableMouse(small) -- the bar lets clicks through
+  panel:SetScale(scale)
+  panel:EnableMouse(not positionLocked()) -- let clicks through the background when locked
   if pos then
-    panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
+    local offsetScale = small and 1 or scale
+    panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x / offsetScale, pos.y / offsetScale)
   else
     panel:SetPoint("TOP")
   end
@@ -262,7 +278,7 @@ for i = 1, MAX_ROWS do
   local hover = CreateFrame("Frame", nil, row)
   hover:SetAllPoints(row.weapon)
   hover:EnableMouse(true)
-  -- In the small panel the weapon icon is most of what is not a button: drag from it too.
+  -- Drag from a weapon icon in either layout without catching clicks on the full bar.
   hover:RegisterForDrag("LeftButton")
   hover:SetScript("OnDragStart", dragStart)
   hover:SetScript("OnDragStop", dragStop)
@@ -367,7 +383,7 @@ local function showTimers(show, small)
 end
 
 local function layout()
-  if InCombatLockdown() then return end
+  if moving or InCombatLockdown() then return end
 
   local state = poisoned()
   local poisons = bagPoisons()
@@ -486,10 +502,169 @@ local function layout()
     row:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 2, -PAD - (idx - 1) * (ICON + ROW_GAP))
     row:Show()
   end
-  panel:SetSize(width + 2 * PAD + 4, #show * ICON + (#show - 1) * ROW_GAP + 2 * PAD)
+  panel:SetSize(width + 2 * PAD + 4 + GEAR_SIZE + GAP, #show * ICON + (#show - 1) * ROW_GAP + 2 * PAD)
   panel:Show()
   showTimers(show, small)
 end
+
+-- Bar settings ---------------------------------------------------------------------
+
+local function refreshBar()
+  lastKey = nil
+  layout()
+end
+
+local function validBarScale(percent)
+  return percent and percent >= MIN_BAR_PERCENT and percent <= MAX_BAR_PERCENT
+end
+
+local function setBarScale(percent)
+  RoguePoisonDB.barScale = percent / 100
+  if moving then
+    lastKey = nil
+  elseif panel:IsShown() and not isSmall then
+    placePanel(false)
+  end
+end
+
+local function resetFullBar()
+  RoguePoisonDB.barPos = nil
+  RoguePoisonDB.barScale = nil
+  refreshBar()
+end
+
+local settings = CreateFrame("Frame", "RoguePoisonSettings", UIParent, "BasicFrameTemplateWithInset")
+settings:SetSize(212, 202)
+settings:SetFrameStrata("DIALOG")
+settings:SetMovable(true)
+settings:SetClampedToScreen(true)
+settings:EnableMouse(true)
+settings:RegisterForDrag("LeftButton")
+settings:SetScript("OnDragStart", settings.StartMoving)
+settings:SetScript("OnDragStop", settings.StopMovingOrSizing)
+settings:SetScript("OnHide", settings.StopMovingOrSizing)
+settings:Hide()
+tinsert(UISpecialFrames, "RoguePoisonSettings")
+panel:SetScript("OnHide", function() settings:Hide() end)
+
+local title = settings:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+title:SetPoint("TOP", 0, -5)
+title:SetText("Rogue Poison")
+
+local function settingsCheck(text, y, onClick)
+  local check = CreateFrame("CheckButton", nil, settings, "UICheckButtonTemplate")
+  check:SetSize(24, 24)
+  check:SetPoint("TOPLEFT", 12, y)
+  check:SetScript("OnClick", function(self)
+    if not InCombatLockdown() then onClick(self:GetChecked()) end
+  end)
+  local label = settings:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  label:SetPoint("LEFT", check, "RIGHT", 2, 0)
+  label:SetText(text)
+  return check
+end
+
+local function setPositionLock(key, checked)
+  RoguePoisonDB[key] = not not checked
+  panel:EnableMouse(not positionLocked())
+end
+
+local lockCheck = settingsCheck("Lock full bar", -30, function(checked)
+  setPositionLock("locked", checked)
+end)
+local miniLockCheck = settingsCheck("Lock mini", -54, function(checked)
+  setPositionLock("miniLocked", checked)
+end)
+local miniCheck = settingsCheck("Mini mode", -78, function(checked)
+  RoguePoisonDB.mini = not not checked
+  refreshBar()
+end)
+
+local slider = CreateFrame("Slider", nil, settings, "UISliderTemplate")
+slider:SetSize(176, 16)
+slider:SetPoint("TOP", 0, -132)
+slider:SetMinMaxValues(MIN_BAR_PERCENT, MAX_BAR_PERCENT)
+slider:SetValueStep(1)
+slider:SetObeyStepOnDrag(true)
+local scaleText = settings:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+scaleText:SetPoint("BOTTOM", slider, "TOP", -22, 6)
+scaleText:SetText("Full bar scale (%)")
+
+local scaleInput = CreateFrame("EditBox", nil, settings, "InputBoxTemplate")
+scaleInput:SetSize(42, 18)
+scaleInput:SetPoint("LEFT", scaleText, "RIGHT", 8, 0)
+scaleInput:SetAutoFocus(false)
+scaleInput:SetNumeric(true)
+scaleInput:SetMaxLetters(3)
+slider:SetScript("OnValueChanged", function(_, value, userInput)
+  local percent = math.floor(value + 0.5)
+  scaleInput:SetText(tostring(percent))
+  if userInput and not InCombatLockdown() then setBarScale(percent) end
+end)
+
+local function refreshSettings()
+  lockCheck:SetChecked(RoguePoisonDB.locked == true)
+  miniLockCheck:SetChecked(RoguePoisonDB.miniLocked == true)
+  miniCheck:SetChecked(RoguePoisonDB.mini == true)
+  local percent = math.floor((RoguePoisonDB.barScale or 1) * 100 + 0.5)
+  slider:SetValue(percent)
+  scaleInput:SetText(tostring(percent))
+end
+
+scaleInput:SetScript("OnEnterPressed", function(self)
+  local percent = tonumber(self:GetText())
+  if validBarScale(percent) and not InCombatLockdown() then setBarScale(percent) end
+  self:ClearFocus()
+  refreshSettings()
+end)
+scaleInput:SetScript("OnEscapePressed", function(self)
+  self:ClearFocus()
+  refreshSettings()
+end)
+
+local reset = CreateFrame("Button", nil, settings, "UIPanelButtonTemplate")
+reset:SetSize(116, 22)
+reset:SetPoint("BOTTOM", 0, 12)
+reset:SetText("Reset defaults")
+reset:SetScript("OnClick", function()
+  if InCombatLockdown() then return end
+  RoguePoisonDB.locked = false
+  RoguePoisonDB.miniLocked = false
+  RoguePoisonDB.mini = true
+  RoguePoisonDB.pos = nil
+  resetFullBar()
+  settings:Hide()
+end)
+
+local gear = CreateFrame("Button", "RoguePoisonSettingsButton", panel)
+gear:SetSize(GEAR_SIZE, GEAR_SIZE)
+gear:SetPoint("TOPRIGHT", -7, -7)
+gear:SetNormalTexture("Interface\\Icons\\INV_Misc_Gear_01")
+gear:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+gear:SetScript("OnEnter", function(self)
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:SetText("Rogue Poison settings")
+  GameTooltip:Show()
+end)
+gear:SetScript("OnLeave", function() GameTooltip:Hide() end)
+gear:SetScript("OnClick", function()
+  if InCombatLockdown() then return end
+  if settings:IsShown() then
+    settings:Hide()
+    return
+  end
+  local scale = panel:GetScale()
+  local right, bottom = panel:GetRight() * scale, panel:GetBottom() * scale
+  -- Anchor to the screen so resizing the bar cannot move the slider during a drag.
+  settings:ClearAllPoints()
+  if bottom < settings:GetHeight() + 4 then
+    settings:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", right, panel:GetTop() * scale + 4)
+  else
+    settings:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, bottom - 4)
+  end
+  refreshSettings()
+  settings:Show()
+end)
 
 -- Events ---------------------------------------------------------------------------
 
@@ -503,11 +678,19 @@ events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 events:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
     RoguePoisonDB = RoguePoisonDB or {}
+    if RoguePoisonDB.mini == nil then RoguePoisonDB.mini = true end
+    -- The old position lock applied to both layouts.
+    if RoguePoisonDB.miniLocked == nil then RoguePoisonDB.miniLocked = RoguePoisonDB.locked == true end
     RoguePoisonDB.log = {}
     log("login, interface %s, WeaponSwap %s", tostring(select(4, GetBuildInfo())),
       type(WeaponSwapDB) == "table" and "found" or "not found")
     -- A poison wearing off fires no event every client sends, so check each second too.
     C_Timer.NewTicker(1, layout)
+  elseif event == "PLAYER_REGEN_ENABLED" and moving then
+    -- Combat can hide the panel before it receives OnDragStop.
+    moving = false
+    panel:StopMovingOrSizing()
+    lastKey = nil
   end
   layout()
 end)
@@ -524,11 +707,29 @@ SlashCmdList.ROGUEPOISON = function(msg)
       return
     end
     RoguePoisonDB.mini = not RoguePoisonDB.mini
-    lastKey = nil
-    layout()
+    refreshBar()
+    if settings:IsShown() then refreshSettings() end
     say("mini mode " .. (RoguePoisonDB.mini
       and "on: with every weapon poisoned the bar turns small; drag it by its edge or a weapon icon"
       or "off"))
+  elseif msg == "reset" or msg == "scale" or msg:match("^scale%s") then
+    if InCombatLockdown() then
+      say("leave combat first")
+      return
+    end
+    if msg == "reset" then
+      resetFullBar()
+      say("full bar position and size reset")
+    else
+      local percent = tonumber(msg:match("^scale%s+(%d+)$"))
+      if not validBarScale(percent) then
+        say(format("use /rpoison scale %d to %d (100 is the default)", MIN_BAR_PERCENT, MAX_BAR_PERCENT))
+        return
+      end
+      setBarScale(percent)
+      say("full bar scale: " .. percent .. "%")
+    end
+    if settings:IsShown() then refreshSettings() end
   elseif msg == "test" then
     testMode = not testMode
     lastKey = nil
@@ -546,6 +747,8 @@ SlashCmdList.ROGUEPOISON = function(msg)
         say(format("%s: %s", e.label, e.line or (e.poisoned and "poisoned" or "no poison")))
       end
     end
+    say("Click the gear for the separate position locks, mini mode, scale and defaults. Drag the unlocked bar by its background or a weapon icon.")
+    say("/rpoison scale 75 resizes the full bar; /rpoison reset restores its position and size.")
     say("/rpoison mini: small movable panel once every weapon is poisoned; /rpoison test shows the bar on poisoned weapons too; /rpoison debug logs to SavedVariables.")
   end
 end
