@@ -7,7 +7,9 @@ WeaponSwap addon (`../WeaponSwap`): keep working when that table is missing.
 ## After each change
 
 1. `uv run tests/test_layout.py` must print `ALL OK` (`-v` prints each case). When a
-   change adds a weapon source, a poison rule or a hide condition, add its case.
+   change adds a weapon source, a poison rule or a hide condition, add its case. The
+   pre-commit hook in `.githooks/` runs it too (enable per clone:
+   `git config core.hooksPath .githooks`).
 2. Commit it, without asking.
 3. Copy `RoguePoison.lua` and `RoguePoison.toc` to
    `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\RoguePoison\`
