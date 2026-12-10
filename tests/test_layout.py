@@ -474,10 +474,15 @@ g.RoguePoisonDB = lua.table_from({"locked": True, "debug": True})
 handler(None, "PLAYER_LOGIN")
 assert g.RoguePoisonDB.locked is True and g.RoguePoisonDB.miniLocked is True
 assert g.RoguePoisonDB.debug is True
-assert g.RoguePoisonDB.warnSound is True and g.RoguePoisonDB.warnMinutes == 2
+assert g.RoguePoisonDB.warnSound is False and g.RoguePoisonDB.warnMinutes == 2
 
-# Expiring poison sound warning: fires once per weapon at or below threshold, including in combat.
+# Expiring poison sound warning (experimental, off by default): fires once per weapon at or below threshold, including in combat.
 g.sounds = lua.table()
+g.chat = lua.table()
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=60000, oh_left=300000, now=50)
+assert len(g.sounds) == 0, "off by default stays silent"
+command("warn")
+assert g.RoguePoisonDB.warnSound is True
 g.chat = lua.table()
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=300000, oh_left=300000, now=100)
 assert len(g.sounds) == 0, "no warning above threshold"
@@ -522,6 +527,6 @@ setup(inv={16: SWORD}, counts=POISONS, mh=True, mh_left=1800000, now=2300)
 setup(inv={16: SWORD}, counts=POISONS, mh=True, mh_left=60000, now=4040)
 assert len(g.sounds) == 5, "disabled warning stays silent"
 reset.scripts.OnClick()
-assert g.RoguePoisonDB.warnSound is True and g.RoguePoisonDB.warnMinutes == 2
+assert g.RoguePoisonDB.warnSound is False and g.RoguePoisonDB.warnMinutes == 2
 
 print("ALL OK")

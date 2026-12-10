@@ -614,7 +614,7 @@ local function resetFullBar()
 end
 
 local settings = CreateFrame("Frame", "RoguePoisonSettings", UIParent, "BasicFrameTemplateWithInset")
-settings:SetSize(212, 276)
+settings:SetSize(236, 276)
 settings:SetFrameStrata("DIALOG")
 settings:SetMovable(true)
 settings:SetClampedToScreen(true)
@@ -682,9 +682,16 @@ slider:SetScript("OnValueChanged", function(_, value, userInput)
   if userInput and not InCombatLockdown() then setBarScale(percent) end
 end)
 
-local warnCheck = settingsCheck("Expiring sound", -160, function(checked)
+local warnCheck = settingsCheck("Expiring sound (exp.)", -160, function(checked)
   RoguePoisonDB.warnSound = not not checked
 end)
+warnCheck:SetScript("OnEnter", function(self)
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:SetText("Expiring sound (experimental)")
+  GameTooltip:AddLine("Plays an alert once per weapon when its poison drops to the timer, including in combat.", 1, 1, 1, true)
+  GameTooltip:Show()
+end)
+warnCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
 local testSoundBtn = CreateFrame("Button", nil, settings, "UIPanelButtonTemplate")
 testSoundBtn:SetSize(44, 20)
 testSoundBtn:SetPoint("TOPRIGHT", -12, -162)
@@ -757,7 +764,7 @@ reset:SetScript("OnClick", function()
   RoguePoisonDB.miniLocked = false
   RoguePoisonDB.mini = true
   RoguePoisonDB.pos = nil
-  RoguePoisonDB.warnSound = true
+  RoguePoisonDB.warnSound = false
   RoguePoisonDB.warnMinutes = DEFAULT_WARN_MINUTES
   resetFullBar()
   settings:Hide()
@@ -806,7 +813,7 @@ events:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
     RoguePoisonDB = RoguePoisonDB or {}
     if RoguePoisonDB.mini == nil then RoguePoisonDB.mini = true end
-    if RoguePoisonDB.warnSound == nil then RoguePoisonDB.warnSound = true end
+    if RoguePoisonDB.warnSound == nil then RoguePoisonDB.warnSound = false end
     if not validWarnMinutes(RoguePoisonDB.warnMinutes) then
       RoguePoisonDB.warnMinutes = DEFAULT_WARN_MINUTES
     end
@@ -898,7 +905,7 @@ SlashCmdList.ROGUEPOISON = function(msg)
     end
     say("Click the gear for the separate position locks, mini mode, scale, expiring sound and defaults. Drag the unlocked bar by its background or a weapon icon.")
     say("/rpoison scale 75 resizes the full bar; /rpoison reset restores its position and size.")
-    say("/rpoison warn [min] toggles or sets the expiring warning; /rpoison sound tests the sound.")
+    say("/rpoison warn [min] toggles or sets the experimental expiring warning; /rpoison sound tests the sound.")
     say("/rpoison mini: small movable panel once every weapon is poisoned; /rpoison test shows the bar on poisoned weapons too; /rpoison debug logs to SavedVariables.")
   end
 end
