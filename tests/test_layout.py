@@ -25,12 +25,15 @@ STUBS = r"""
 format, tinsert, tremove, strlower = string.format, table.insert, table.remove, string.lower
 function strtrim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 date = os.date
-function GetTime() return 0 end
+function GetTime() return state.now or 0 end
 function GetBuildInfo() return "1.60.1", "0", "", 16001 end
 NUM_BAG_SLOTS = 4
-state = { bags = {}, inv = {}, counts = {}, tooltips = {}, combat = false,
+state = { bags = {}, inv = {}, counts = {}, tooltips = {}, combat = false, now = 0,
   class = "ROGUE", level = 30, mh = false, oh = false, mhLeft = 0, ohLeft = 0, enchantError = nil }
 chat = {}
+sounds = {}
+SOUNDKIT = { ALARM_CLOCK_WARNING_3 = 12867 }
+function PlaySound(id, channel) tinsert(sounds, { id = id, channel = channel }) end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) tinsert(chat, m) end }
 function InCombatLockdown() return state.combat end
 function UnitClass() return "Rogue", state.class end
@@ -162,8 +165,13 @@ function settingsWidgets()
   for _, f in ipairs(frames) do
     if rawget(f, "parent") == RoguePoisonSettings then
       if f.kind == "CheckButton" then tinsert(out, f) end
-      if f.kind == "Slider" then out.slider = f end
-      if f.kind == "EditBox" then out.scaleInput = f end
+      if f.kind == "Slider" then
+        if not out.slider then out.slider = f else out.warnSlider = f end
+      end
+      if f.kind == "EditBox" then
+        if not out.scaleInput then out.scaleInput = f else out.warnInput = f end
+      end
+      if f.text == "Test" then out.testSound = f end
       if f.text == "Reset defaults" then out.reset = f end
     end
   end
@@ -224,7 +232,7 @@ GREEN, WHITE = (0.1, 1.0, 0.1), (1.0, 1.0, 1.0)
 
 
 def setup(inv=None, bags=None, counts=None, tooltips=None, mh=False, oh=False, ws=None,
-          cls="ROGUE", level=30, combat=False, enchant_error=None, mh_left=0, oh_left=0):
+          cls="ROGUE", level=30, combat=False, enchant_error=None, mh_left=0, oh_left=0, now=None):
     st = g.state
     st.inv = lua.table_from(inv or {})
     st.bags = lua.table_from(bags or {})
@@ -234,6 +242,8 @@ def setup(inv=None, bags=None, counts=None, tooltips=None, mh=False, oh=False, w
     st.mh, st.oh, st["class"], st.level, st.combat = mh, oh, cls, level, combat
     st.enchantError = enchant_error
     st.mhLeft, st.ohLeft = mh_left, oh_left
+    if now is not None:
+        st.now = now
     g.WeaponSwapDB = lua.table_from(ws) if ws else None
     handler(None, "BAG_UPDATE_DELAYED")
 
@@ -464,5 +474,54 @@ g.RoguePoisonDB = lua.table_from({"locked": True, "debug": True})
 handler(None, "PLAYER_LOGIN")
 assert g.RoguePoisonDB.locked is True and g.RoguePoisonDB.miniLocked is True
 assert g.RoguePoisonDB.debug is True
+assert g.RoguePoisonDB.warnSound is True and g.RoguePoisonDB.warnMinutes == 2
+
+# Expiring poison sound warning: fires once per weapon at or below threshold, including in combat.
+g.sounds = lua.table()
+g.chat = lua.table()
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=300000, oh_left=300000, now=100)
+assert len(g.sounds) == 0, "no warning above threshold"
+
+# Drops below 2 min in combat: warns once even though combat freezes the bar layout.
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=119000, oh_left=300000, combat=True, now=281)
+assert len(g.sounds) == 1 and g.sounds[1].id == 12867 and g.sounds[1].channel == "Master"
+assert "Main hand" in g.chat[1], g.chat[1]
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=118000, oh_left=300000, combat=True, now=282)
+assert len(g.sounds) == 1, "does not spam on the next tick"
+
+# Fallback in combat when GetWeaponEnchantInfo errors/hides values: uses cached expiry timestamp.
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True,
+      enchant_error="secret value", combat=True, now=465)
+assert len(g.sounds) == 2 and "Off hand" in g.chat[2], (len(g.sounds), g.chat[2])
+
+# Re-poisoning above threshold re-arms the warning; both hands expiring together play once.
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=1800000, oh_left=1800000, now=500)
+assert len(g.sounds) == 2
+setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=90000, oh_left=85000, now=2210)
+assert len(g.sounds) == 3 and "Main hand" in g.chat[3] and "Off hand" in g.chat[3]
+
+# Settings controls and slash commands for the expiring warning.
+warn_check = widgets[4]
+warn_slider, warn_input, test_sound = widgets.warnSlider, widgets.warnInput, widgets.testSound
+gear.scripts.OnClick()
+assert warn_check.checked is True and warn_slider.value == 2 and warn_input.text == "2"
+test_sound.scripts.OnClick()
+assert len(g.sounds) == 4
+command("sound")
+assert len(g.sounds) == 5
+command("warn 5")
+assert g.RoguePoisonDB.warnSound is True and g.RoguePoisonDB.warnMinutes == 5
+assert warn_slider.value == 5 and warn_input.text == "5"
+warn_input.text = "4"
+warn_input.scripts.OnEnterPressed(warn_input)
+assert g.RoguePoisonDB.warnMinutes == 4 and warn_slider.value == 4
+warn_check.checked = False
+warn_check.scripts.OnClick(warn_check)
+assert g.RoguePoisonDB.warnSound is False
+setup(inv={16: SWORD}, counts=POISONS, mh=True, mh_left=1800000, now=2300)
+setup(inv={16: SWORD}, counts=POISONS, mh=True, mh_left=60000, now=4040)
+assert len(g.sounds) == 5, "disabled warning stays silent"
+reset.scripts.OnClick()
+assert g.RoguePoisonDB.warnSound is True and g.RoguePoisonDB.warnMinutes == 2
 
 print("ALL OK")

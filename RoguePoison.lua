@@ -38,6 +38,7 @@ local MAX_ROWS = 4 -- main hand, off hand, WeaponSwap's dagger and sword
 local ICON, BUTTON, GAP, PAD, ROW_GAP = 36, 32, 4, 10, 8
 local GEAR_SIZE = 18
 local MIN_BAR_PERCENT, MAX_BAR_PERCENT = 50, 150
+local MIN_WARN_MINUTES, MAX_WARN_MINUTES, DEFAULT_WARN_MINUTES = 1, 15, 2
 -- Instant Poison, the first one, requires level 20 (kb item 6947).
 local POISON_LEVEL = 20
 local MINI_SCALE = 0.7
@@ -62,6 +63,11 @@ end
 
 local function say(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Rogue Poison|r " .. msg)
+end
+
+local function playWarningSound()
+  local sound = SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12867
+  if PlaySound then pcall(PlaySound, sound, "Master") end
 end
 
 -- Which hands have a poison: { [16] = bool, [17] = bool }, or nil when the game does not
@@ -382,10 +388,76 @@ local function showTimers(show, small)
   end
 end
 
+-- Expiring poison warning ----------------------------------------------------------
+-- Runs on the 1s ticker even in combat: PlaySound and chat are not secure code.
+-- Tracks an estimated expiry timestamp from the last readable GetWeaponEnchantInfo
+-- so the warning still fires in combat if Forever ever hides enchant values there.
+
+local warned = {}
+local expiresAt = {}
+
+local function checkExpiring(state)
+  if select(2, UnitClass("player")) ~= "ROGUE" then return end
+  local db = RoguePoisonDB
+  local enabled = db and db.warnSound == true
+  local minutes = db and db.warnMinutes or DEFAULT_WARN_MINUTES
+  local thresholdMs = minutes * 60000
+  local now = GetTime()
+  local expiring = {}
+
+  for _, hand in ipairs(HANDS) do
+    local slot = hand.slot
+    local weapon = weaponIn(slot)
+    if not weapon then
+      warned[slot] = nil
+      expiresAt[slot] = nil
+    else
+      local leftMs
+      if state then
+        if not state[slot] then
+          warned[slot] = nil
+          expiresAt[slot] = nil
+        else
+          local ms = state.left and state.left[slot]
+          if type(ms) == "number" and ms > 0 then
+            leftMs = ms
+            expiresAt[slot] = { weapon = weapon, at = now + ms / 1000 }
+          end
+        end
+      elseif expiresAt[slot] and expiresAt[slot].weapon == weapon then
+        local rem = (expiresAt[slot].at - now) * 1000
+        if rem > 0 then
+          leftMs = rem
+        else
+          expiresAt[slot] = nil
+          warned[slot] = nil
+        end
+      end
+
+      if leftMs then
+        if leftMs > thresholdMs then
+          warned[slot] = nil
+        elseif enabled and warned[slot] ~= weapon then
+          warned[slot] = weapon
+          tinsert(expiring, hand.label .. " (" .. (shortTime(leftMs) or "soon") .. ")")
+        end
+      end
+    end
+  end
+
+  if #expiring > 0 then
+    playWarningSound()
+    local text = table.concat(expiring, ", ")
+    say("poison expiring soon: " .. text)
+    log("warn expiring: %s (threshold %dm)", text, minutes)
+  end
+end
+
 local function layout()
+  local state = poisoned()
+  checkExpiring(state)
   if moving or InCombatLockdown() then return end
 
-  local state = poisoned()
   local poisons = bagPoisons()
   local isRogue = select(2, UnitClass("player")) == "ROGUE"
   local mini = RoguePoisonDB and RoguePoisonDB.mini -- events can come before PLAYER_LOGIN
@@ -518,6 +590,10 @@ local function validBarScale(percent)
   return percent and percent >= MIN_BAR_PERCENT and percent <= MAX_BAR_PERCENT
 end
 
+local function validWarnMinutes(minutes)
+  return minutes and minutes >= MIN_WARN_MINUTES and minutes <= MAX_WARN_MINUTES
+end
+
 local function setBarScale(percent)
   RoguePoisonDB.barScale = percent / 100
   if moving then
@@ -527,6 +603,10 @@ local function setBarScale(percent)
   end
 end
 
+local function setWarnMinutes(minutes)
+  RoguePoisonDB.warnMinutes = minutes
+end
+
 local function resetFullBar()
   RoguePoisonDB.barPos = nil
   RoguePoisonDB.barScale = nil
@@ -534,7 +614,7 @@ local function resetFullBar()
 end
 
 local settings = CreateFrame("Frame", "RoguePoisonSettings", UIParent, "BasicFrameTemplateWithInset")
-settings:SetSize(212, 202)
+settings:SetSize(212, 276)
 settings:SetFrameStrata("DIALOG")
 settings:SetMovable(true)
 settings:SetClampedToScreen(true)
@@ -602,6 +682,37 @@ slider:SetScript("OnValueChanged", function(_, value, userInput)
   if userInput and not InCombatLockdown() then setBarScale(percent) end
 end)
 
+local warnCheck = settingsCheck("Expiring sound", -160, function(checked)
+  RoguePoisonDB.warnSound = not not checked
+end)
+local testSoundBtn = CreateFrame("Button", nil, settings, "UIPanelButtonTemplate")
+testSoundBtn:SetSize(44, 20)
+testSoundBtn:SetPoint("TOPRIGHT", -12, -162)
+testSoundBtn:SetText("Test")
+testSoundBtn:SetScript("OnClick", playWarningSound)
+
+local warnSlider = CreateFrame("Slider", nil, settings, "UISliderTemplate")
+warnSlider:SetSize(176, 16)
+warnSlider:SetPoint("TOP", 0, -214)
+warnSlider:SetMinMaxValues(MIN_WARN_MINUTES, MAX_WARN_MINUTES)
+warnSlider:SetValueStep(1)
+warnSlider:SetObeyStepOnDrag(true)
+local warnText = settings:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+warnText:SetPoint("BOTTOM", warnSlider, "TOP", -20, 6)
+warnText:SetText("Warn at (min)")
+
+local warnInput = CreateFrame("EditBox", nil, settings, "InputBoxTemplate")
+warnInput:SetSize(36, 18)
+warnInput:SetPoint("LEFT", warnText, "RIGHT", 8, 0)
+warnInput:SetAutoFocus(false)
+warnInput:SetNumeric(true)
+warnInput:SetMaxLetters(2)
+warnSlider:SetScript("OnValueChanged", function(_, value, userInput)
+  local minutes = math.floor(value + 0.5)
+  warnInput:SetText(tostring(minutes))
+  if userInput then setWarnMinutes(minutes) end
+end)
+
 local function refreshSettings()
   lockCheck:SetChecked(RoguePoisonDB.locked == true)
   miniLockCheck:SetChecked(RoguePoisonDB.miniLocked == true)
@@ -609,6 +720,10 @@ local function refreshSettings()
   local percent = math.floor((RoguePoisonDB.barScale or 1) * 100 + 0.5)
   slider:SetValue(percent)
   scaleInput:SetText(tostring(percent))
+  warnCheck:SetChecked(RoguePoisonDB.warnSound == true)
+  local minutes = math.floor((RoguePoisonDB.warnMinutes or DEFAULT_WARN_MINUTES) + 0.5)
+  warnSlider:SetValue(minutes)
+  warnInput:SetText(tostring(minutes))
 end
 
 scaleInput:SetScript("OnEnterPressed", function(self)
@@ -618,6 +733,16 @@ scaleInput:SetScript("OnEnterPressed", function(self)
   refreshSettings()
 end)
 scaleInput:SetScript("OnEscapePressed", function(self)
+  self:ClearFocus()
+  refreshSettings()
+end)
+warnInput:SetScript("OnEnterPressed", function(self)
+  local minutes = tonumber(self:GetText())
+  if validWarnMinutes(minutes) then setWarnMinutes(minutes) end
+  self:ClearFocus()
+  refreshSettings()
+end)
+warnInput:SetScript("OnEscapePressed", function(self)
   self:ClearFocus()
   refreshSettings()
 end)
@@ -632,6 +757,8 @@ reset:SetScript("OnClick", function()
   RoguePoisonDB.miniLocked = false
   RoguePoisonDB.mini = true
   RoguePoisonDB.pos = nil
+  RoguePoisonDB.warnSound = true
+  RoguePoisonDB.warnMinutes = DEFAULT_WARN_MINUTES
   resetFullBar()
   settings:Hide()
 end)
@@ -679,6 +806,10 @@ events:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
     RoguePoisonDB = RoguePoisonDB or {}
     if RoguePoisonDB.mini == nil then RoguePoisonDB.mini = true end
+    if RoguePoisonDB.warnSound == nil then RoguePoisonDB.warnSound = true end
+    if not validWarnMinutes(RoguePoisonDB.warnMinutes) then
+      RoguePoisonDB.warnMinutes = DEFAULT_WARN_MINUTES
+    end
     -- The old position lock applied to both layouts.
     if RoguePoisonDB.miniLocked == nil then RoguePoisonDB.miniLocked = RoguePoisonDB.locked == true end
     RoguePoisonDB.log = {}
@@ -730,6 +861,24 @@ SlashCmdList.ROGUEPOISON = function(msg)
       say("full bar scale: " .. percent .. "%")
     end
     if settings:IsShown() then refreshSettings() end
+  elseif msg == "sound" then
+    playWarningSound()
+    say("playing expiring warning sound")
+  elseif msg == "warn" or msg:match("^warn%s") then
+    local minutes = tonumber(msg:match("^warn%s+(%d+)$"))
+    if msg == "warn" then
+      RoguePoisonDB.warnSound = not RoguePoisonDB.warnSound
+    elseif validWarnMinutes(minutes) then
+      RoguePoisonDB.warnSound = true
+      setWarnMinutes(minutes)
+    else
+      say(format("use /rpoison warn to toggle, or /rpoison warn %d to %d (minutes)",
+        MIN_WARN_MINUTES, MAX_WARN_MINUTES))
+      return
+    end
+    if settings:IsShown() then refreshSettings() end
+    say(format("expiring warning %s (%d min)", RoguePoisonDB.warnSound and "on" or "off",
+      RoguePoisonDB.warnMinutes or DEFAULT_WARN_MINUTES))
   elseif msg == "test" then
     testMode = not testMode
     lastKey = nil
@@ -747,8 +896,9 @@ SlashCmdList.ROGUEPOISON = function(msg)
         say(format("%s: %s", e.label, e.line or (e.poisoned and "poisoned" or "no poison")))
       end
     end
-    say("Click the gear for the separate position locks, mini mode, scale and defaults. Drag the unlocked bar by its background or a weapon icon.")
+    say("Click the gear for the separate position locks, mini mode, scale, expiring sound and defaults. Drag the unlocked bar by its background or a weapon icon.")
     say("/rpoison scale 75 resizes the full bar; /rpoison reset restores its position and size.")
+    say("/rpoison warn [min] toggles or sets the expiring warning; /rpoison sound tests the sound.")
     say("/rpoison mini: small movable panel once every weapon is poisoned; /rpoison test shows the bar on poisoned weapons too; /rpoison debug logs to SavedVariables.")
   end
 end

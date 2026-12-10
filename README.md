@@ -21,10 +21,12 @@ the main hand. The number on a button is how many you carry. Hover a
 poison or the weapon icon for its tooltip.
 
 Out of combat, click the gear to lock the full bar and mini panel independently, toggle
-mini mode, or set the full bar scale from 50% to 150%. Drag the slider or type a percentage
-and press Enter. To move either unlocked layout, drag its background or a weapon icon.
-Drag the settings window by its title. Settings are saved per character. **Reset defaults**
-unlocks both layouts, enables mini mode and restores the default size and both positions.
+mini mode, set the full bar scale from 50% to 150%, or configure the expiring poison
+warning sound (1 to 15 minutes before expiry, with a Test button). Drag a slider or type a
+number and press Enter. To move either unlocked layout, drag its background or a weapon
+icon. Drag the settings window by its title. Settings are saved per character. **Reset
+defaults** unlocks both layouts, enables mini mode and the 2-minute expiring sound, and
+restores the default size and both positions.
 
 ## When it shows
 
@@ -69,6 +71,9 @@ Copy the `RoguePoison` folder to
 | `/rpoison` | say which weapons have a poison |
 | `/rpoison mini` | turn the small panel on or off |
 | `/rpoison scale 75` | set the full bar's size as a percentage |
+| `/rpoison warn` | turn the expiring poison sound on or off |
+| `/rpoison warn 5` | warn when a poison has 5 minutes left (1 to 15) |
+| `/rpoison sound` | play the expiring warning sound to test it |
 | `/rpoison reset` | restore the full bar's position and size |
 | `/rpoison test` | show the bar on poisoned weapons too, to see it or replace a poison |
 | `/rpoison debug` | turn the debug log on or off |
