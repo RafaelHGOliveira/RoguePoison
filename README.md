@@ -103,6 +103,10 @@ With the debug log on, Rogue Poison records each change to the bar, each click a
 error reading the weapon enchants. After a `/reload`, it is in
 `WTF\Account\<account>\<realm>\<character>\SavedVariables\RoguePoison.lua`.
 
+## Support
+
+<a href="https://buymeacoffee.com/rafaelh9six"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" width="150"></a>
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
