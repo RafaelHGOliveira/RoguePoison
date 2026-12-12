@@ -41,3 +41,8 @@ WoW Forever (1.60.1). Other Classic clients are untested.
 ## Feedback and source
 
 Bug reports, ideas and source code: [github.com/RafaelHGOliveira/RoguePoison](https://github.com/RafaelHGOliveira/RoguePoison). MIT license.
+
+## Support
+
+<a href="https://buymeacoffee.com/rafaelh9six"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="42"></a>
+<a href="https://ko-fi.com/rafaelh9six"><img src="https://storage.ko-fi.com/cdn/kofi2.png?v=3" alt="Support me on Ko-fi" height="42"></a>
