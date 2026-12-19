@@ -49,6 +49,8 @@ $token = (Get-Content -Raw $TokenFile).Trim()
 if (-not $token) { throw 'CurseForge token is empty' }
 
 uv run -q tests/test_layout.py; Assert-Ok 'tests'
+uv run -q tests/test_description.py; Assert-Ok 'description'
+$previous = git describe --tags --abbrev=0 2>$null
 
 $toc = Get-Content -Raw RoguePoison.toc
 $bumped = $toc -replace '(?m)^## Version: .*$', "## Version: $Version"
@@ -71,3 +73,7 @@ gh @ghArgs; Assert-Ok "GitHub release after CurseForge file $($upload.id)"
 Copy-Item RoguePoison.lua, RoguePoison.toc $AddOns
 Copy-Item Media\icon.tga (Join-Path $AddOns Media)
 "v$Version released and copied to $AddOns"
+# The upload API does not touch the project page: its description is pasted by hand.
+if ($previous -and (git diff --name-only $previous HEAD -- docs/curseforge.md)) {
+  "docs/curseforge.md changed since ${previous}: paste it into the CurseForge project page."
+}

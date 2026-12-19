@@ -1,3 +1,4 @@
 #!/bin/sh
 # Enabled per clone with: git config core.hooksPath .githooks
+uv run -q tests/test_description.py || exit 1
 exec uv run -q tests/test_layout.py

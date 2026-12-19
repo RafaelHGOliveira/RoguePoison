@@ -5,3 +5,4 @@ release.ps1 export-ignore
 tests/ export-ignore
 .githooks/ export-ignore
 .githooks/* text eol=lf
+.github/ export-ignore

@@ -32,7 +32,7 @@ The game does not let an addon show, hide or change click buttons in combat. The
 Yes. Without it, Rogue Poison watches your main hand and off hand only.
 
 **Something went wrong. What do I send?**
-Type `/rpoison debug`, reproduce the problem and `/reload`. Then attach `WTF\Account\<account>\<realm>\<character>\SavedVariables\RoguePoison.lua` to an issue on GitHub, or paste it in the comments.
+Type `/rpoison debug`, reproduce the problem and `/reload`. Then attach `WTF\Account\YOUR_ACCOUNT\YOUR_REALM\YOUR_CHARACTER\SavedVariables\RoguePoison.lua` to an issue on GitHub, or paste it in the comments.
 
 ## Supported versions
 
