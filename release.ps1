@@ -73,7 +73,7 @@ gh @ghArgs; Assert-Ok "GitHub release after CurseForge file $($upload.id)"
 Copy-Item RoguePoison.lua, RoguePoison.toc $AddOns
 Copy-Item Media\icon.tga (Join-Path $AddOns Media)
 "v$Version released and copied to $AddOns"
-# The upload API does not touch the project page: its description is pasted by hand.
+# The upload API does not touch the project page: AGENTS.md says how its description is updated.
 if ($previous -and (git diff --name-only $previous HEAD -- docs/curseforge.md)) {
-  "docs/curseforge.md changed since ${previous}: paste it into the CurseForge project page."
+  "docs/curseforge.md changed since ${previous}: update the CurseForge project page (AGENTS.md, CurseForge description)."
 }
