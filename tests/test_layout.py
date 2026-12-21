@@ -57,6 +57,10 @@ C_Container = {
   GetContainerItemLink = function(bag, i) return link(state.bags[bag .. " " .. i]) end,
   GetContainerItemInfo = function() return { quality = 2 } end,
 }
+ITEM_ENCHANT_TIME_LEFT_MIN = "%s (%d min)"
+ITEM_ENCHANT_TIME_LEFT_SEC = "%s (%d sec)"
+ITEM_ENCHANT_TIME_LEFT_HOURS = "%s (%d |4hour:hours;)"
+ITEM_ENCHANT_TIME_LEFT_DAYS = "%s (%d |4day:days;)"
 ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 }, [2] = { r = 0.1, g = 1, b = 0.1 } }
 C_Timer = { NewTicker = function() end }
 function RegisterStateDriver() end
@@ -323,6 +327,32 @@ check("mini: everything poisoned, still listed to swap", True,
       "-/16:item:2892 -/16:item:6947 -/17:item:2892 -/17:item:6947 0/7:item:2892 0/7:item:6947", [])
 assert g.glowCount() == 0, g.glowCount()
 assert g.timerTexts() == "29m", g.timerTexts()  # no expiration in hand (0 ms), bag line "29 min"
+
+# The bag line in other client languages: the client's own formats (Forever GlobalStrings,
+# build 1.60.1.71542). The old "(%d+ %a+)" pattern missed German, Russian, Korean and Chinese.
+ENGLISH = {k: g["ITEM_ENCHANT_TIME_LEFT_" + k] for k in ("MIN", "SEC", "HOURS", "DAYS")}
+LOCALIZED = [
+    ({"MIN": "%1$s (%2$d Min.)", "SEC": "%1$s (%2$d Sek.)", "HOURS": "%s (%d |4Stunde:Stunden;)", "DAYS": "%s (%d |4Tag:Tage;)"},
+     [("Sofort wirkendes Gift II (29 Min.)", "29m"), ("Sofort wirkendes Gift II (2 Stunden)", "2h"), ("Gift (1 Stunde)", "1h")]),
+    ({"MIN": "%s (%d мин.)", "SEC": "%s (%d сек.)", "HOURS": "%s (%d |4час:часа:часов;)", "DAYS": "%s (%d |4день:дня:дней;)"},
+     [("Быстродействующий яд II (29 мин.)", "29m"), ("Яд (45 сек.)", "45s"), ("Яд (5 часов)", "5h")]),
+    ({"MIN": "%s (%d분)", "SEC": "%s (%d초)", "HOURS": "%s (%d시간)", "DAYS": "%s (%d일)"},
+     [("순간 효과 독 II (29분)", "29m")]),
+    ({"MIN": "%s（%d分钟）", "SEC": "%s（%d秒）", "HOURS": "%s（%d小时）", "DAYS": "%s（%d天）"},
+     [("速效毒药 II（29分钟）", "29m"), ("速效毒药 II（1小时）", "1h")]),
+    (ENGLISH, [("Instant Poison II (1 hour)", "1h"), ("Instant Poison II (2 hours)", "2h"), ("Instant Poison (45 sec)", "45s")]),
+]
+for formats, lines in LOCALIZED:
+    for key, value in formats.items():
+        g["ITEM_ENCHANT_TIME_LEFT_" + key] = value
+    for text, expected in lines:
+        setup(inv={16: SWORD, 17: SWORD2}, bags={"0 7": DAGGER}, counts=POISONS, mh=True, oh=True, ws=WS,
+              tooltips={"0 7": [(text, *GREEN)]})
+        check(f"mini: bag dagger poisoned, {text}", True,
+              "-/16:item:2892 -/16:item:6947 -/17:item:2892 -/17:item:6947 0/7:item:2892 0/7:item:6947", [])
+        assert g.timerTexts() == expected, (text, g.timerTexts())
+for key, value in ENGLISH.items():
+    g["ITEM_ENCHANT_TIME_LEFT_" + key] = value
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=1741000, oh_left=45000)
 check("mini: timers in hand from GetWeaponEnchantInfo", True,
       "-/16:item:2892 -/16:item:6947 -/17:item:2892 -/17:item:6947", [])

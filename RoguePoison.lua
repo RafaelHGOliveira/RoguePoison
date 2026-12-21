@@ -124,6 +124,52 @@ end
 
 local scanner = CreateFrame("GameTooltip", "RoguePoisonScanner", nil, "GameTooltipTemplate")
 
+-- The time in that line comes from the client's ITEM_ENCHANT_TIME_LEFT_* formats, which differ
+-- by language (Forever GlobalStrings on wago.tools, build 1.60.1.71542): "%s (%d min)" in
+-- English, "%1$s (%2$d Min.)" in German, "%s (%d мин.)" in Russian, "%s (%d분)" in Korean,
+-- "%s（%d分钟）" in Chinese, and hours as "(%d |4hour:hours;)", one form per plural. So the
+-- line is matched against the client's own formats, one pattern per plural form.
+local TIME_UNITS = { { "MIN", "m" }, { "SEC", "s" }, { "HOURS", "h" }, { "DAYS", "d" } }
+
+local function escape(text)
+  return (text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+end
+
+local function timePatterns()
+  local list = {}
+  for _, u in ipairs(TIME_UNITS) do
+    local fmt = _G["ITEM_ENCHANT_TIME_LEFT_" .. u[1]]
+    local tail = type(fmt) == "string" and fmt:match("%%[%d%$]*s(.*)$") -- what follows the name
+    local before, after
+    if tail then before, after = tail:match("^(.-)%%[%d%$]*d(.*)$") end
+    if before then
+      local grammar = after:match("|4([^;]*);")
+      local forms = {}
+      if grammar then
+        for form in grammar:gmatch("[^:]+") do tinsert(forms, form) end
+      else
+        forms[1] = ""
+      end
+      for _, form in ipairs(forms) do
+        local suffix = grammar and after:gsub("|4[^;]*;", function() return form end) or after
+        tinsert(list, { unit = u[2], pattern = escape(before) .. "(%d+)" .. escape(suffix) })
+      end
+    end
+  end
+  return list
+end
+
+-- The number and unit letter of a poison's time left in a tooltip line, or nil.
+local function timeLeft(text)
+  for _, t in ipairs(timePatterns()) do
+    local n = text:match(t.pattern)
+    if n then return n, t.unit end
+  end
+  -- A client without those formats: the English text.
+  local n, unit = text:match("%((%d+) (%a)%a*%)")
+  if n then return n, strlower(unit) end
+end
+
 local function bagItemPoison(bag, slot)
   scanner:SetOwner(WorldFrame, "ANCHOR_NONE")
   scanner:ClearLines()
@@ -131,7 +177,7 @@ local function bagItemPoison(bag, slot)
   for i = 2, scanner:NumLines() do
     local line = _G["RoguePoisonScannerTextLeft" .. i]
     local text = line and line:GetText()
-    if text and text:find("%(%d+ %a+%)") then
+    if text and timeLeft(text) then
       local r, g = line:GetTextColor()
       if g > 0.9 and r < 0.2 then return text end
     end
@@ -354,8 +400,8 @@ end
 
 local function lineTime(line)
   if not line then return end
-  local n, unit = line:match("%((%d+) (%a)%a*%)")
-  if n then return n .. strlower(unit) end
+  local n, unit = timeLeft(line)
+  if n then return n .. unit end
 end
 
 -- Every weapon to watch: { label, slot, bag (nil when equipped), weapon, poisoned, left }.
