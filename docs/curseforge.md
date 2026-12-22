@@ -21,7 +21,7 @@ Install and log in. That is all: there is nothing to set up. The bar appears on 
 - `/rpoison`: say which weapons have a poison
 - `/rpoison mini`: once every weapon has a poison, the bar turns into a small panel to leave in a corner, to swap poisons any time out of combat; a weapon losing its poison brings the full bar back. Drag it by its edge or a weapon icon
 - `/rpoison test`: show the bar on poisoned weapons too, to see it or replace a poison
-- `/rpoison warn`: experimental, off by default: a sound once per weapon when its poison drops to 2 minutes, in combat too. `/rpoison warn 5` sets the timer, from 1 to 15 minutes. Also in the gear menu
+- `/rpoison warn`: experimental, off by default: a sound once per weapon when its poison drops to 2 minutes, in combat too. Out of combat it covers the WeaponSwap weapon in your bags too. `/rpoison warn 5` sets the timer, from 1 to 15 minutes. Also in the gear menu
 - `/rpoison sound`: play that sound
 - `/rpoison debug`: turn the debug log on or off
 

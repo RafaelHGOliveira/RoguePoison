@@ -135,7 +135,9 @@ local function escape(text)
   return (text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
 end
 
+local patterns -- built once: every tooltip line is matched against them, each second
 local function timePatterns()
+  if patterns then return patterns end
   local list = {}
   for _, u in ipairs(TIME_UNITS) do
     local fmt = _G["ITEM_ENCHANT_TIME_LEFT_" .. u[1]]
@@ -156,6 +158,7 @@ local function timePatterns()
       end
     end
   end
+  patterns = list
   return list
 end
 
@@ -438,9 +441,23 @@ end
 -- Runs on the 1s ticker even in combat: PlaySound and chat are not secure code.
 -- Tracks an estimated expiry timestamp from the last readable GetWeaponEnchantInfo
 -- so the warning still fires in combat if Forever ever hides enchant values there.
+-- WeaponSwap's weapon waiting in the bags counts too, out of combat only: its time comes from
+-- the tooltip, in whole minutes, and in a fight you cannot poison it anyway.
 
 local warned = {}
 local expiresAt = {}
+local UNIT_MS = { s = 1000, m = 60000, h = 3600000, d = 86400000 }
+
+-- Arms or fires the warning of one weapon. key: where it is (a hand's slot or "bag") and its id,
+-- so a weapon swapped out and back in does not warn again.
+local function checkTime(key, label, leftMs, thresholdMs, enabled, expiring)
+  if leftMs > thresholdMs then
+    warned[key] = nil
+  elseif enabled and not warned[key] then
+    warned[key] = true
+    tinsert(expiring, label .. " (" .. (shortTime(leftMs) or "soon") .. ")")
+  end
+end
 
 local function checkExpiring(state)
   if select(2, UnitClass("player")) ~= "ROGUE" then return end
@@ -454,14 +471,14 @@ local function checkExpiring(state)
   for _, hand in ipairs(HANDS) do
     local slot = hand.slot
     local weapon = weaponIn(slot)
+    local key = slot .. ":" .. tostring(weapon)
     if not weapon then
-      warned[slot] = nil
       expiresAt[slot] = nil
     else
       local leftMs
       if state then
         if not state[slot] then
-          warned[slot] = nil
+          warned[key] = nil
           expiresAt[slot] = nil
         else
           local ms = state.left and state.left[slot]
@@ -476,17 +493,23 @@ local function checkExpiring(state)
           leftMs = rem
         else
           expiresAt[slot] = nil
-          warned[slot] = nil
+          warned[key] = nil
         end
       end
 
-      if leftMs then
-        if leftMs > thresholdMs then
-          warned[slot] = nil
-        elseif enabled and warned[slot] ~= weapon then
-          warned[slot] = weapon
-          tinsert(expiring, hand.label .. " (" .. (shortTime(leftMs) or "soon") .. ")")
-        end
+      if leftMs then checkTime(key, hand.label, leftMs, thresholdMs, enabled, expiring) end
+    end
+  end
+
+  if enabled and not InCombatLockdown() then
+    for _, e in ipairs(swapWeapons()) do
+      local key = "bag:" .. e.weapon
+      local n, unit
+      if e.line then n, unit = timeLeft(e.line) end
+      if n and UNIT_MS[unit] then
+        checkTime(key, e.label, tonumber(n) * UNIT_MS[unit], thresholdMs, enabled, expiring)
+      else
+        warned[key] = nil
       end
     end
   end

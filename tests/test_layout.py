@@ -342,9 +342,19 @@ LOCALIZED = [
      [("速效毒药 II（29分钟）", "29m"), ("速效毒药 II（1小时）", "1h")]),
     (ENGLISH, [("Instant Poison II (1 hour)", "1h"), ("Instant Poison II (2 hours)", "2h"), ("Instant Poison (45 sec)", "45s")]),
 ]
+def load():
+    """Runs RoguePoison.lua as a fresh login: a client has one language per session."""
+    global handler
+    g.frames, g.RoguePoisonDB = lua.table(), lua.table_from({"debug": True, "mini": True})
+    lua.execute(ADDON.read_text(encoding="utf-8"))
+    handler = next(f.scripts["OnEvent"] for f in g.frames.values() if f.scripts["OnEvent"])
+    handler(None, "PLAYER_LOGIN")
+
+
 for formats, lines in LOCALIZED:
     for key, value in formats.items():
         g["ITEM_ENCHANT_TIME_LEFT_" + key] = value
+    load()
     for text, expected in lines:
         setup(inv={16: SWORD, 17: SWORD2}, bags={"0 7": DAGGER}, counts=POISONS, mh=True, oh=True, ws=WS,
               tooltips={"0 7": [(text, *GREEN)]})
@@ -534,6 +544,27 @@ setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=180
 assert len(g.sounds) == 2
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=90000, oh_left=85000, now=2210)
 assert len(g.sounds) == 3 and "Main hand" in g.chat[3] and "Off hand" in g.chat[3]
+
+# WeaponSwap's dagger waiting in the bags warns too, once, out of combat only.
+def bag_dagger(left, now, combat=False):
+    setup(inv={16: SWORD}, bags={"0 7": DAGGER}, counts=POISONS, mh=True, mh_left=1800000, ws=WS, now=now,
+          tooltips={"0 7": [(left, *GREEN)]} if left else {}, combat=combat)
+    return len(g.sounds)
+
+
+assert bag_dagger("Instant Poison II (3 min)", 2300) == 3
+assert bag_dagger("Instant Poison II (2 min)", 2360, combat=True) == 3, "not in a fight"
+assert bag_dagger("Instant Poison II (2 min)", 2361) == 4
+assert "Dagger in bags (2m)" in g.chat[len(g.chat)], g.chat[len(g.chat)]
+assert bag_dagger("Instant Poison II (45 sec)", 2420) == 4, "once per poison"
+assert bag_dagger(None, 2470) == 4, "worn off: the bar shows it, no sound"
+assert bag_dagger("Instant Poison II (1 min)", 2480) == 5, "a new poison re-arms it"
+g.sounds = lua.table_from([1, 2, 3])
+# A weapon swapped out and back in the main hand has warned already.
+for held, left in ((DAGGER, 60000), (SWORD, 1800000), (DAGGER, 59000)):
+    setup(inv={16: held}, counts=POISONS, mh=True, mh_left=left, now=2500)
+assert len(g.sounds) == 4, len(g.sounds)
+g.sounds = lua.table_from([1, 2, 3])
 
 # Settings controls and slash commands for the expiring warning.
 warn_check = widgets[4]

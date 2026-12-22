@@ -22,7 +22,8 @@ poison or the weapon icon for its tooltip.
 
 Out of combat, click the gear to lock the full bar and mini panel independently, toggle
 mini mode, set the full bar scale from 50% to 150%, or enable the experimental expiring
-poison warning sound (off by default, 1 to 15 minutes before expiry, with a Test button).
+poison warning sound (off by default, 1 to 15 minutes before expiry, with a Test button; out
+of combat it covers WeaponSwap's weapon in the bags too).
 Drag a slider or type a number and press Enter. To move either unlocked layout, drag its
 background or a weapon icon. Drag the settings window by its title. Settings are saved per
 character. **Reset defaults** unlocks both layouts, enables mini mode, turns off the
