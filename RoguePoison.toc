@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Rogue Poison
-## Notes: Shows a bar at the top of the screen when a weapon has no poison; click a poison to apply it. /rpoison for help.
+## Notes: Shows a bar at the top of the screen when a weapon has no poison or sharpening stone; click one to apply it. /rpoison for help.
 ## Version: 0.4.0
 ## IconTexture: Interface\AddOns\RoguePoison\Media\icon
 ## X-Curse-Project-ID: 1817450

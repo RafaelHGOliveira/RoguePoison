@@ -42,6 +42,10 @@ local POISONS = {
 -- Sharpening Stone (one dungeon only).
 local SHARP = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [15] = true } -- axes, polearm, swords, dagger
 local BLUNT = { [4] = true, [5] = true, [10] = true, [13] = true } -- maces, staff, fist weapon
+local MELEE = {} -- both, and not a fishing pole
+for _, set in ipairs({ SHARP, BLUNT }) do
+  for subclass in pairs(set) do MELEE[subclass] = true end
+end
 local STONES = {
   { id = 2862, level = 1, fits = SHARP },   -- Rough Sharpening Stone
   { id = 287978, level = 1, fits = SHARP }, -- Rough Sharpening Stone, account bound
@@ -54,10 +58,9 @@ local STONES = {
   { id = 3241, level = 15, fits = BLUNT },  -- Heavy
   { id = 7965, level = 25, fits = BLUNT },  -- Solid
   { id = 12643, level = 35, fits = BLUNT }, -- Dense
-  { id = 18262, level = 50 },               -- Elemental Sharpening Stone, any melee weapon
-  { id = 287980, level = 1 },               -- Elemental Sharpening Stone, account bound
+  { id = 18262, level = 50, fits = MELEE }, -- Elemental Sharpening Stone
+  { id = 287980, level = 1, fits = MELEE }, -- Elemental Sharpening Stone, account bound
 }
-local MAX_BUTTONS = 12
 local MAX_ROWS = 4 -- main hand, off hand, WeaponSwap's dagger and sword
 local ICON, BUTTON, GAP, PAD, ROW_GAP = 36, 32, 4, 10, 8
 local GEAR_SIZE = 18
@@ -168,7 +171,7 @@ local function coatsFor(weapon, poisons, stones)
   for _, p in ipairs(poisons) do tinsert(list, p) end
   local subclass = select(7, GetItemInfoInstant(weapon))
   for _, s in ipairs(stones) do
-    if not s.fits or s.fits[subclass] then tinsert(list, s) end
+    if s.fits[subclass] then tinsert(list, s) end
   end
   return list
 end
@@ -434,10 +437,7 @@ for i = 1, MAX_ROWS do
   row.text:SetJustifyH("LEFT")
   row.text:SetSpacing(3)
 
-  row.buttons = {}
-  for j = 1, MAX_BUTTONS do
-    row.buttons[j] = makeButton(row)
-  end
+  row.buttons = {} -- made by layout(), as many as the bags ever needed
   row:Hide()
   rows[i] = row
 end
@@ -640,7 +640,7 @@ local function layout()
   for idx, e in ipairs(show) do
     local row = rows[idx]
     row.entry = e
-    n = math.max(n, math.min(#e.coats, MAX_BUTTONS))
+    n = math.max(n, #e.coats)
     local link, icon, quality
     if e.bag then
       link = Container.GetContainerItemLink(e.bag, e.slot)
@@ -687,8 +687,12 @@ local function layout()
   local width = n > 0 and (buttonsX + n * BUTTON + (n - 1) * GAP) or (ICON + textCol)
   for idx, e in ipairs(show) do
     local row = rows[idx]
-    for j, b in ipairs(row.buttons) do
-      local p = e.coats[j]
+    for j = 1, math.max(#row.buttons, #e.coats) do
+      local b, p = row.buttons[j], e.coats[j]
+      if not b then
+        b = makeButton(row)
+        row.buttons[j] = b
+      end
       if p then
         b.itemID = p.id
         b:SetAttribute("item", "item:" .. p.id)
@@ -796,6 +800,10 @@ end)
 local stonesCheck = settingsCheck("Sharpening and weightstones", -102, function(checked)
   RoguePoisonDB.stones = not not checked
   refreshBar()
+  -- Before the first poison the stones were all the bar had: it closes, and the gear with it.
+  if not panel:IsShown() then
+    say("stones off, so the bar has nothing to show; /rpoison stones turns them back on")
+  end
 end)
 
 local slider = CreateFrame("Slider", nil, settings, "UISliderTemplate")
@@ -826,7 +834,8 @@ end)
 warnCheck:SetScript("OnEnter", function(self)
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:SetText("Expiring sound (experimental)")
-  GameTooltip:AddLine("Plays an alert once per weapon when its poison or stone drops to the timer, including in combat.", 1, 1, 1, true)
+  GameTooltip:AddLine("Plays an alert once per weapon when its " .. (stonesOn() and "poison or stone" or "poison")
+    .. " drops to the timer, including in combat.", 1, 1, 1, true)
   GameTooltip:Show()
 end)
 warnCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)

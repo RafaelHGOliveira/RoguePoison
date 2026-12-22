@@ -42,7 +42,9 @@ function GetWeaponEnchantInfo()
   if state.enchantError then error(state.enchantError) end
   return state.mh, state.mhLeft, 0, 0, state.oh, state.ohLeft
 end
-WEAPONS = { [100] = 15, [200] = 7, [201] = 7, [300] = 4, [301] = 13 } -- item id -> weapon subclass
+-- Item id -> weapon subclass; 1000 + n is a weapon of subclass n.
+WEAPONS = { [100] = 15, [200] = 7, [201] = 7, [300] = 4, [301] = 13 }
+for n = 0, 20 do WEAPONS[1000 + n] = n end
 function GetItemInfoInstant(id) return id, nil, nil, nil, "icon" .. id, WEAPONS[id] and 2 or 0, WEAPONS[id] or 0 end
 function GetItemCount(id) return state.counts[id] or 0 end
 function GetItemInfo(id) return "item" .. id end
@@ -191,6 +193,20 @@ function visibleButtons()
     end
   end
   table.sort(out)
+  return table.concat(out, " ")
+end
+-- Item ids of the visible buttons on one equipment slot, left to right as placed.
+function buttonOrder(slot)
+  local found = {}
+  for _, f in ipairs(frames) do
+    if rawget(f, "template") == "SecureActionButtonTemplate" and visible(f)
+      and not f.attr["target-bag"] and f.attr["target-slot"] == slot then
+      tinsert(found, f)
+    end
+  end
+  table.sort(found, function(a, b) return a.point[4] < b.point[4] end)
+  local out = {}
+  for i, f in ipairs(found) do out[i] = f.itemID end
   return table.concat(out, " ")
 end
 -- Timer texts shown over the weapon icons, top row first.
@@ -619,7 +635,36 @@ assert g.timerTexts() == "30m", g.timerTexts()
 setup(inv={16: SWORD}, counts=STONES, level=10, cls="WARRIOR")
 check("stones do not show for another class", False)
 
+# Every stone: the level it needs and the weapon subclasses in the client's mask for its spell
+# (SpellEquippedItems, build 1.60.1.71542: 33219 sharp, 9264 blunt, 42483 any melee).
+for stone, level, mask in (
+        (2862, 1, 33219), (287978, 1, 33219), (2863, 5, 33219), (2871, 15, 33219), (7964, 25, 33219),
+        (12404, 35, 33219), (3239, 1, 9264), (3240, 5, 9264), (3241, 15, 9264), (7965, 25, 9264),
+        (12643, 35, 9264), (18262, 50, 42483), (287980, 1, 42483)):
+    for subclass in range(21):
+        setup(inv={16: 1000 + subclass}, counts={stone: 1}, level=level)
+        expected = str(stone) if mask >> subclass & 1 else ""
+        assert g.buttonOrder(16) == expected, (stone, subclass, g.buttonOrder(16))
+    if level > 1:
+        setup(inv={16: SWORD, 17: MACE}, counts={stone: 1}, level=level - 1)
+        assert g.visibleButtons() == "", (stone, "below its level", g.visibleButtons())
+
+# Poisons first, then the stones, with no limit on how many fit.
+many = [6947, 6949, 6950, 8926, 8927, 8928, 2892, 2893, 8984, 8985, 20844, 10918,
+        2862, 2863, 2871, 7964, 12404, 18262]
+setup(inv={16: MACE, 17: SWORD}, counts={i: 1 for i in many}, level=60)
+assert g.buttonOrder(17) == " ".join(map(str, many)), g.buttonOrder(17)
+assert g.buttonOrder(16) == " ".join(map(str, many[:12] + [18262])), g.buttonOrder(16)
+setup(inv={16: SWORD, 17: MACE}, counts={i: 1 for i in many}, level=60)
+wide = g.poisonPanel().width
+setup(inv={16: MACE, 17: SWORD}, counts={i: 1 for i in many}, level=60)
+assert g.poisonPanel().width == wide, "the row with the most buttons sets the width"
+
 setup(inv={16: SWORD}, counts={INSTANT: 5, **STONES})
+g.state.combat = True
+command("stones")
+assert g.RoguePoisonDB.stones is not False, "no change in combat"
+g.state.combat = False
 command("stones")
 assert g.RoguePoisonDB.stones is False
 check("stones off: poisons only, and the text says so", True, "-/16:item:6947", ["item200 / Main hand: no poison"])
@@ -637,6 +682,14 @@ stones_check.checked = True
 stones_check.scripts.OnClick(stones_check)
 check("stones back on from the gear menu", True, "-/16:item:2862 -/16:item:6947")
 command("stones")
+assert stones_check.checked is False, "the slash command updates the open window"
+command("stones")
+setup(inv={16: SWORD}, counts=STONES, level=10)
+g.chat = lua.table()
+stones_check.checked = False
+stones_check.scripts.OnClick(stones_check)
+assert not panel.shown and "/rpoison stones" in g.chat[1], "the gear went away: say how to undo it"
+setup(inv={16: SWORD}, counts={INSTANT: 5, **STONES})
 widgets.reset.scripts.OnClick()
 assert g.RoguePoisonDB.stones is True
 check("Reset defaults turns the stones on", True, "-/16:item:2862 -/16:item:6947")

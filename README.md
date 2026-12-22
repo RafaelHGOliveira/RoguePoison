@@ -3,15 +3,15 @@
 <p align="center"><img src="https://raw.githubusercontent.com/RafaelHGOliveira/RoguePoison/main/Media/logo.png" width="200" alt="Rogue Poison logo"></p>
 
 A rogue addon for [WoW Forever](https://www.wowhead.com/forever). When a weapon you
-hold has no poison, a bar at the top of the screen says which one and shows the
-poisons in your bags. Click a poison and it goes on that weapon.
+hold has no poison or sharpening stone, a bar at the top of the screen says which one and
+shows the poisons and stones in your bags. Click one and it goes on that weapon.
 
 ```
 ┌───────────────────────────────────────────────────────┐
 │ [icon] Meteor Shard          [Instant] [Deadly] [Crip] │
-│        Main hand: no poison                            │
+│        Main hand: no poison or stone                   │
 │ [icon] Vileblood Scimitar    [Instant] [Deadly] [Crip] │
-│        Off hand: no poison                             │
+│        Off hand: no poison or stone                    │
 └───────────────────────────────────────────────────────┘
 ```
 
@@ -43,7 +43,7 @@ size and both positions.
 - A main-hand or off-hand weapon has no poison or stone. An off-hand item that is not a weapon
   is ignored.
 - With [WeaponSwap](https://www.curseforge.com/wow/addons/rogue-weaponswap) installed,
-  the dagger or sword it saved is waiting in your bags with no poison. Its row reads
+  the dagger or sword it saved is waiting in your bags with no poison or stone. Its row reads
   "Dagger in bags" or "Sword in bags", and a click coats that weapon in the bags, so it
   is poisoned when WeaponSwap puts it in your hand.
 - You are out of combat. The game does not let an addon show, hide or change click
