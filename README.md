@@ -20,21 +20,27 @@ colour, and the poisons lined up on the right. A click on the main-hand row alwa
 the main hand. The number on a button is how many you carry. Hover a
 poison or the weapon icon for its tooltip.
 
+Sharpening stones (Rough to Dense) in your bags line up after the poisons on daggers, swords
+and axes, weightstones on maces and fist weapons, and Elemental Sharpening Stone on any of
+them, once your level can use them. A weapon with a stone counts as coated, like one with a
+poison. Turn the stones off in the gear menu or with `/rpoison stones`.
+
 Out of combat, click the gear to lock the full bar and mini panel independently, toggle
-mini mode, set the full bar scale from 50% to 150%, or enable the experimental expiring
+mini mode or the stones, set the full bar scale from 50% to 150%, or enable the experimental expiring
 poison warning sound (off by default, 1 to 15 minutes before expiry, with a Test button; out
 of combat it covers WeaponSwap's weapon in the bags too).
 Drag a slider or type a number and press Enter. To move either unlocked layout, drag its
 background or a weapon icon. Drag the settings window by its title. Settings are saved per
-character. **Reset defaults** unlocks both layouts, enables mini mode, turns off the
+character. **Reset defaults** unlocks both layouts, enables mini mode and the stones, turns off the
 experimental warning sound (resetting its timer to 2 minutes), and restores the default
 size and both positions.
 
 ## When it shows
 
 - You are a rogue, and either you carry a poison or you are level 20 or higher
-  (Instant Poison's level). Below that, with no poisons, it stays out of the way.
-- A main-hand or off-hand weapon has no poison. An off-hand item that is not a weapon
+  (Instant Poison's level). Below that, with no poisons, it shows only the
+  weapons that a stone in your bags fits.
+- A main-hand or off-hand weapon has no poison or stone. An off-hand item that is not a weapon
   is ignored.
 - With [WeaponSwap](https://www.curseforge.com/wow/addons/rogue-weaponswap) installed,
   the dagger or sword it saved is waiting in your bags with no poison. Its row reads
@@ -72,6 +78,7 @@ Copy the `RoguePoison` folder to
 |---|---|
 | `/rpoison` | say which weapons have a poison |
 | `/rpoison mini` | turn the small panel on or off |
+| `/rpoison stones` | show or hide sharpening stones and weightstones |
 | `/rpoison scale 75` | set the full bar's size as a percentage |
 | `/rpoison warn` | turn the experimental expiring poison sound on or off |
 | `/rpoison warn 5` | enable and warn when a poison has 5 minutes left (1 to 15) |
@@ -96,7 +103,7 @@ bags sets `target-bag` and `target-slot` to that bag slot.
 
 The poisons it knows are listed by item id at the top of `RoguePoison.lua`: Instant,
 Deadly, Wound, Crippling, Mind-numbing and Occult in every rank, plus Sebacious, Numbing
-and Atrophic Poison.
+and Atrophic Poison. The stones are listed under them, with the weapon types each one fits.
 
 ## Debug log
 

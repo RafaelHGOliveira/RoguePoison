@@ -18,7 +18,7 @@ except ImportError:
 
 ADDON = pathlib.Path(__file__).resolve().parent.parent / "RoguePoison.lua"
 VERBOSE = "-v" in sys.argv
-DAGGER, SWORD, SWORD2 = 100, 200, 201
+DAGGER, SWORD, SWORD2, MACE, FIST = 100, 200, 201, 300, 301
 INSTANT, DEADLY = 6947, 2892
 
 STUBS = r"""
@@ -42,8 +42,8 @@ function GetWeaponEnchantInfo()
   if state.enchantError then error(state.enchantError) end
   return state.mh, state.mhLeft, 0, 0, state.oh, state.ohLeft
 end
-WEAPONS = { [100] = true, [200] = true, [201] = true }
-function GetItemInfoInstant(id) return id, nil, nil, nil, "icon" .. id, WEAPONS[id] and 2 or 0 end
+WEAPONS = { [100] = 15, [200] = 7, [201] = 7, [300] = 4, [301] = 13 } -- item id -> weapon subclass
+function GetItemInfoInstant(id) return id, nil, nil, nil, "icon" .. id, WEAPONS[id] and 2 or 0, WEAPONS[id] or 0 end
 function GetItemCount(id) return state.counts[id] or 0 end
 function GetItemInfo(id) return "item" .. id end
 local function link(id) return id and ("|cffffffff|Hitem:" .. id .. "|h[item" .. id .. "]|h|r") end
@@ -279,7 +279,7 @@ check("explicitly disabling mini is preserved on login", False)
 setup(inv={16: SWORD, 17: SWORD2}, bags={"0 7": DAGGER}, counts=POISONS, oh=True, ws=WS)
 check("main hand bare, off hand poisoned, WeaponSwap dagger bare in the bags", True,
       "-/16:item:2892 -/16:item:6947 0/7:item:2892 0/7:item:6947",
-      ["item200 / Main hand: no poison", "item100 / Dagger in bags: no poison"])
+      ["item200 / Main hand: no poison or stone", "item100 / Dagger in bags: no poison or stone"])
 
 setup(inv={16: SWORD, 17: SWORD2}, bags={"0 7": DAGGER}, counts=POISONS, mh=True, oh=True, ws=WS,
       tooltips={"0 7": [("Binds when picked up", *WHITE), ("Instant Poison II (29 min)", *GREEN)]})
@@ -288,7 +288,7 @@ check("everything poisoned, bag dagger by its green tooltip line", False)
 setup(inv={16: SWORD, 17: SWORD2}, bags={"0 7": DAGGER}, counts=POISONS, mh=True, oh=True, ws=WS,
       tooltips={"0 7": [("Durability 40 / 40 (100 min)", *WHITE)]})
 check("a white line with a time in brackets is not a poison", True,
-      "0/7:item:2892 0/7:item:6947", ["item100 / Dagger in bags: no poison"])
+      "0/7:item:2892 0/7:item:6947", ["item100 / Dagger in bags: no poison or stone"])
 
 setup(inv={16: SWORD, 17: DAGGER}, counts=POISONS, ws=WS)
 check("WeaponSwap hand-swap setup: sword and dagger equipped, nothing in the bags", True,
@@ -302,7 +302,7 @@ check("level 10 and no poisons", False)
 
 setup(inv={16: SWORD}, level=20)
 check("level 20 and no poisons: the bar says so, no buttons", True, "",
-      ["item200 / Main hand: no poison, none in your bags"])
+      ["item200 / Main hand: no poison or stone, none in your bags"])
 
 setup(inv={16: SWORD}, counts=POISONS)
 check("before combat", True, "-/16:item:2892 -/16:item:6947")
@@ -371,7 +371,7 @@ setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True, mh_left=168
 assert g.timerTexts() == "29m 44s", "timers tick without a rebuild: " + g.timerTexts()
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, oh=True)
 check("mini: main hand bare, back to the full bar with only that weapon", True,
-      "-/16:item:2892 -/16:item:6947", ["item200 / Main hand: no poison"])
+      "-/16:item:2892 -/16:item:6947", ["item200 / Main hand: no poison or stone"])
 assert g.timerTexts() == "", "no timers on the full bar: " + g.timerTexts()
 assert g.glowCount() == 1, g.glowCount()
 setup(inv={16: SWORD, 17: SWORD2}, counts=POISONS, mh=True, oh=True)
@@ -385,7 +385,7 @@ setup(inv={16: SWORD}, counts=POISONS, mh=True)
 check("mini off: poisoned weapon, no bar again", False)
 setup(inv={16: SWORD}, counts=POISONS)
 check("mini off: texts and glow back", True, "-/16:item:2892 -/16:item:6947",
-      ["item200 / Main hand: no poison"])
+      ["item200 / Main hand: no poison or stone"])
 assert g.glowCount() == 1, g.glowCount()
 
 # The full bar can move and scale independently of a previously saved mini position.
@@ -567,7 +567,7 @@ assert len(g.sounds) == 4, len(g.sounds)
 g.sounds = lua.table_from([1, 2, 3])
 
 # Settings controls and slash commands for the expiring warning.
-warn_check = widgets[4]
+warn_check = widgets[5]
 warn_slider, warn_input, test_sound = widgets.warnSlider, widgets.warnInput, widgets.testSound
 gear.scripts.OnClick()
 assert warn_check.checked is True and warn_slider.value == 2 and warn_input.text == "2"
@@ -589,5 +589,56 @@ setup(inv={16: SWORD}, counts=POISONS, mh=True, mh_left=60000, now=4040)
 assert len(g.sounds) == 5, "disabled warning stays silent"
 reset.scripts.OnClick()
 assert g.RoguePoisonDB.warnSound is False and g.RoguePoisonDB.warnMinutes == 2
+
+# Sharpening stones and weightstones: after the poisons, only on the weapon types they fit.
+load()
+ROUGH, HEAVY, ELEMENTAL, WEIGHT = 2862, 2871, 18262, 3239
+STONES = {ROUGH: 3, WEIGHT: 2}
+command = g.SlashCmdList.ROGUEPOISON
+setup(inv={16: SWORD, 17: MACE}, counts={INSTANT: 5, **STONES})
+check("a sharpening stone on the sword, a weightstone on the mace", True,
+      "-/16:item:2862 -/16:item:6947 -/17:item:3239 -/17:item:6947",
+      ["item200 / Main hand: no poison or stone", "item300 / Off hand: no poison or stone"])
+setup(inv={16: DAGGER, 17: FIST}, counts=STONES)
+check("a dagger is sharp, a fist weapon is blunt", True, "-/16:item:2862 -/17:item:3239")
+setup(inv={16: SWORD}, bags={"0 7": DAGGER}, counts={ROUGH: 1}, mh=True, ws=WS)
+check("WeaponSwap's dagger in the bags takes a stone", True, "0/7:item:2862")
+setup(inv={16: SWORD, 17: MACE}, counts={ELEMENTAL: 1}, level=50)
+check("Elemental Sharpening Stone goes on any melee weapon", True, "-/16:item:18262 -/17:item:18262")
+setup(inv={16: SWORD, 17: MACE}, counts={ROUGH: 1})
+check("level 30, no poison, one stone: the mace row says there is nothing for it", True, "-/16:item:2862",
+      ["item200 / Main hand: no poison or stone", "item300 / Off hand: no poison or stone, none in your bags"])
+setup(inv={16: SWORD, 17: MACE}, counts={ROUGH: 1}, level=10)
+check("level 10: only the weapon the stone fits", True, "-/16:item:2862",
+      ["item200 / Main hand: no poison or stone"])
+setup(inv={16: SWORD}, counts={HEAVY: 1}, level=10)
+check("level 10: a stone that needs level 15 does not bring the bar up", False)
+setup(inv={16: SWORD}, counts={ROUGH: 1}, level=10, mh=True, mh_left=1741000)
+check("level 10, stone applied: the small panel with its timer", True, "-/16:item:2862", [])
+assert g.timerTexts() == "30m", g.timerTexts()
+setup(inv={16: SWORD}, counts=STONES, level=10, cls="WARRIOR")
+check("stones do not show for another class", False)
+
+setup(inv={16: SWORD}, counts={INSTANT: 5, **STONES})
+command("stones")
+assert g.RoguePoisonDB.stones is False
+check("stones off: poisons only, and the text says so", True, "-/16:item:6947", ["item200 / Main hand: no poison"])
+setup(inv={16: SWORD}, counts=STONES, level=10)
+check("stones off at level 10: no bar", False)
+setup(inv={16: SWORD}, counts={INSTANT: 5, **STONES})
+handler(None, "PLAYER_LOGIN")
+assert g.RoguePoisonDB.stones is False, "the choice survives a login"
+widgets, panel = g.settingsWidgets(), g.poisonPanel()
+panel.right, panel.bottom, panel.top = 600, 324, 400
+g.RoguePoisonSettingsButton.scripts.OnClick()
+stones_check = widgets[4]
+assert stones_check.checked is False
+stones_check.checked = True
+stones_check.scripts.OnClick(stones_check)
+check("stones back on from the gear menu", True, "-/16:item:2862 -/16:item:6947")
+command("stones")
+widgets.reset.scripts.OnClick()
+assert g.RoguePoisonDB.stones is True
+check("Reset defaults turns the stones on", True, "-/16:item:2862 -/16:item:6947")
 
 print("ALL OK")

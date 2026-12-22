@@ -8,18 +8,20 @@ When a weapon has no poison, Rogue Poison shows a bar at the top of the screen w
 
 - **One row per weapon:** main hand and off hand each get their own row, so a click always coats the right one.
 - **Your poisons, ready to click:** every rank of Instant, Deadly, Wound, Crippling, Mind-numbing and Occult Poison, plus Sebacious, Numbing and Atrophic Poison, with how many you carry.
-- **Stays out of the way:** the bar only shows when a weapon needs poison, and hides in combat.
+- **Sharpening stones and weightstones:** the ones in your bags get a button too, on the weapons they fit. Handy before level 20, when you have no poisons yet.
+- **Stays out of the way:** the bar only shows when a weapon needs a poison or stone, and hides in combat.
 - **Works with [Rogue WeaponSwap](https://www.curseforge.com/wow/addons/rogue-weaponswap):** it also watches the dagger or sword waiting in your bags. Poison it there and it comes out poisoned at the next swap.
 - **Tooltips:** hover a poison or the weapon icon for its tooltip.
 
 ## Getting started
 
-Install and log in. That is all: there is nothing to set up. The bar appears on its own when a weapon you hold has no poison, from level 20 or as soon as you carry a poison.
+Install and log in. That is all: there is nothing to set up. The bar appears on its own when a weapon you hold has no poison, from level 20 or as soon as you carry a poison or a stone that fits.
 
 ## Slash commands
 
 - `/rpoison`: say which weapons have a poison
 - `/rpoison mini`: once every weapon has a poison, the bar turns into a small panel to leave in a corner, to swap poisons any time out of combat; a weapon losing its poison brings the full bar back. Drag it by its edge or a weapon icon
+- `/rpoison stones`: show or hide sharpening stones and weightstones. Also in the gear menu
 - `/rpoison test`: show the bar on poisoned weapons too, to see it or replace a poison
 - `/rpoison warn`: experimental, off by default: a sound once per weapon when its poison drops to 2 minutes, in combat too. Out of combat it covers the WeaponSwap weapon in your bags too. `/rpoison warn 5` sets the timer, from 1 to 15 minutes. Also in the gear menu
 - `/rpoison sound`: play that sound

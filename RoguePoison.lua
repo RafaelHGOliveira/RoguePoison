@@ -1,6 +1,8 @@
 -- Rogue Poison: when a weapon has no poison, a bar at the top of the screen names the
 -- weapon and lists the poisons in your bags. Clicking one coats that weapon. It watches
 -- the main and off hand, and, with WeaponSwap, the dagger or sword waiting in the bags.
+-- Sharpening stones and weightstones in the bags get buttons too, on the weapons they fit.
+-- They are temporary enchants like the poisons, so "poisoned" below means either one.
 --
 -- Addon code cannot use items, so each poison is a SecureActionButton: type "item" uses
 -- the poison, then "target-slot" (16 main hand, 17 off hand), or "target-bag" plus
@@ -32,6 +34,28 @@ local POISONS = {
   5237, 6951, 9186,                   -- Mind-numbing Poison I-III
   226374, 234444,                     -- Occult Poison I-II
   217345, 217346, 217347,             -- Sebacious, Numbing, Atrophic Poison
+}
+
+-- Sharpening stones and weightstones, after the poisons: the level each requires (kb tooltip
+-- item <id>) and the weapon subclasses it goes on (SpellEquippedItems of its spell, wago.tools,
+-- build 1.60.1.71542, 2026-12-22). Left out: Consecrated (undead only) and Blackfathom
+-- Sharpening Stone (one dungeon only).
+local SHARP = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [15] = true } -- axes, polearm, swords, dagger
+local BLUNT = { [4] = true, [5] = true, [10] = true, [13] = true } -- maces, staff, fist weapon
+local STONES = {
+  { id = 2862, level = 1, fits = SHARP },   -- Rough Sharpening Stone
+  { id = 287978, level = 1, fits = SHARP }, -- Rough Sharpening Stone, account bound
+  { id = 2863, level = 5, fits = SHARP },   -- Coarse
+  { id = 2871, level = 15, fits = SHARP },  -- Heavy
+  { id = 7964, level = 25, fits = SHARP },  -- Solid
+  { id = 12404, level = 35, fits = SHARP }, -- Dense
+  { id = 3239, level = 1, fits = BLUNT },   -- Rough Weightstone
+  { id = 3240, level = 5, fits = BLUNT },   -- Coarse
+  { id = 3241, level = 15, fits = BLUNT },  -- Heavy
+  { id = 7965, level = 25, fits = BLUNT },  -- Solid
+  { id = 12643, level = 35, fits = BLUNT }, -- Dense
+  { id = 18262, level = 50 },               -- Elemental Sharpening Stone, any melee weapon
+  { id = 287980, level = 1 },               -- Elemental Sharpening Stone, account bound
 }
 local MAX_BUTTONS = 12
 local MAX_ROWS = 4 -- main hand, off hand, WeaponSwap's dagger and sword
@@ -115,6 +139,38 @@ local function bagPoisons()
     if n and n > 0 then tinsert(found, { id = id, count = n }) end
   end
   return found
+end
+
+local function stonesOn()
+  return not RoguePoisonDB or RoguePoisonDB.stones ~= false -- on by default
+end
+
+-- What a weapon with neither is called: the addon does not tell a poison from a stone.
+local function bareText()
+  return stonesOn() and "no poison or stone" or "no poison"
+end
+
+-- The stones in the bags that the character's level can use.
+local function bagStones()
+  local found = {}
+  if not stonesOn() then return found end
+  local level = UnitLevel("player")
+  for _, stone in ipairs(STONES) do
+    local n = level >= stone.level and GetItemCount(stone.id)
+    if n and n > 0 then tinsert(found, { id = stone.id, count = n, fits = stone.fits }) end
+  end
+  return found
+end
+
+-- The buttons of one weapon: every poison, then the stones that go on its type.
+local function coatsFor(weapon, poisons, stones)
+  local list = {}
+  for _, p in ipairs(poisons) do tinsert(list, p) end
+  local subclass = select(7, GetItemInfoInstant(weapon))
+  for _, s in ipairs(stones) do
+    if not s.fits or s.fits[subclass] then tinsert(list, s) end
+  end
+  return list
 end
 
 -- Weapons in the bags ----------------------------------------------------------------
@@ -347,7 +403,7 @@ for i = 1, MAX_ROWS do
       GameTooltip:SetInventoryItem("player", e.slot)
     end
     if isSmall then -- the texts that say where the weapon is are hidden
-      GameTooltip:AddLine(e.label .. (e.poisoned and "" or ": no poison"), 1, 0.35, 0.35)
+      GameTooltip:AddLine(e.label .. (e.poisoned and "" or ": " .. bareText()), 1, 0.35, 0.35)
     end
     GameTooltip:Show()
   end)
@@ -517,7 +573,7 @@ local function checkExpiring(state)
   if #expiring > 0 then
     playWarningSound()
     local text = table.concat(expiring, ", ")
-    say("poison expiring soon: " .. text)
+    say((stonesOn() and "poison or stone" or "poison") .. " expiring soon: " .. text)
     log("warn expiring: %s (threshold %dm)", text, minutes)
   end
 end
@@ -527,12 +583,19 @@ local function layout()
   checkExpiring(state)
   if moving or InCombatLockdown() then return end
 
-  local poisons = bagPoisons()
+  local poisons, stones = bagPoisons(), bagStones()
   local isRogue = select(2, UnitClass("player")) == "ROGUE"
   local mini = RoguePoisonDB and RoguePoisonDB.mini -- events can come before PLAYER_LOGIN
   local list = {}
-  if state and isRogue and (#poisons > 0 or UnitLevel("player") >= POISON_LEVEL) then
-    list = watched(state)
+  if state and isRogue then
+    -- Before the first poison, only a weapon that a carried stone fits is worth a row.
+    local usesPoison = #poisons > 0 or UnitLevel("player") >= POISON_LEVEL
+    if usesPoison or #stones > 0 then
+      for _, e in ipairs(watched(state)) do
+        e.coats = coatsFor(e.weapon, poisons, stones)
+        if usesPoison or #e.coats > 0 then tinsert(list, e) end
+      end
+    end
   end
   local bare = false
   for _, e in ipairs(list) do bare = bare or not e.poisoned end
@@ -545,12 +608,13 @@ local function layout()
 
   -- Skip the rebuild when nothing changed (the ticker calls this every second). The
   -- small panel lists poisoned weapons, so their poisoned state is part of the key.
-  local parts = { small and "small" or "bar" }
+  local parts = { small and "small" or "bar" } -- toggling the stones clears lastKey itself
   for _, e in ipairs(show) do
     tinsert(parts, (e.bag and (e.bag .. "/") or "") .. e.slot .. ":" .. e.weapon
       .. (e.poisoned and "p" or ""))
   end
   for _, p in ipairs(poisons) do tinsert(parts, p.id .. "x" .. p.count) end
+  for _, s in ipairs(stones) do tinsert(parts, s.id .. "x" .. s.count) end
   local key = table.concat(parts, ",")
   if key == lastKey then
     showTimers(show, small)
@@ -572,10 +636,11 @@ local function layout()
 
   -- Texts first: the widest one decides where the poison column starts, so the
   -- buttons of every row line up.
-  local textWidth = 0
+  local textWidth, n = 0, 0
   for idx, e in ipairs(show) do
     local row = rows[idx]
     row.entry = e
+    n = math.max(n, math.min(#e.coats, MAX_BUTTONS))
     local link, icon, quality
     if e.bag then
       link = Container.GetContainerItemLink(e.bag, e.slot)
@@ -599,8 +664,8 @@ local function layout()
     local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or 1]
     local hex = color and format("%02x%02x%02x", color.r * 255, color.g * 255, color.b * 255)
       or "ffffff"
-    row.text:SetFormattedText("|cff%s%s|r\n|cffff5959%s: no poison%s|r", hex, name, e.label,
-      #poisons > 0 and "" or ", none in your bags")
+    row.text:SetFormattedText("|cff%s%s|r\n|cffff5959%s: %s%s|r", hex, name, e.label,
+      bareText(), #e.coats > 0 and "" or ", none in your bags")
     log("%s link %s name %s", e.label, link and link:gsub("|", "||") or "nil", name)
     if e.bag then
       log("%s %d/%d tooltip poison line: %s", e.label, e.bag, e.slot, tostring(e.line))
@@ -615,16 +680,16 @@ local function layout()
     end
   end
 
-  -- Weapons one under the other: icon, texts (not in the small panel), then the poisons.
-  local n = math.min(#poisons, MAX_BUTTONS)
+  -- Weapons one under the other: icon, texts (not in the small panel), then the poisons and
+  -- stones. The row with the most buttons (n) sets the width.
   local textCol = small and 0 or (8 + textWidth)
   local buttonsX = ICON + textCol + (small and 8 or 16)
   local width = n > 0 and (buttonsX + n * BUTTON + (n - 1) * GAP) or (ICON + textCol)
   for idx, e in ipairs(show) do
     local row = rows[idx]
     for j, b in ipairs(row.buttons) do
-      local p = poisons[j]
-      if p and j <= n then
+      local p = e.coats[j]
+      if p then
         b.itemID = p.id
         b:SetAttribute("item", "item:" .. p.id)
         b:SetAttribute("target-bag", e.bag)
@@ -683,7 +748,7 @@ local function resetFullBar()
 end
 
 local settings = CreateFrame("Frame", "RoguePoisonSettings", UIParent, "BasicFrameTemplateWithInset")
-settings:SetSize(236, 276)
+settings:SetSize(236, 300)
 settings:SetFrameStrata("DIALOG")
 settings:SetMovable(true)
 settings:SetClampedToScreen(true)
@@ -728,10 +793,14 @@ local miniCheck = settingsCheck("Mini mode", -78, function(checked)
   RoguePoisonDB.mini = not not checked
   refreshBar()
 end)
+local stonesCheck = settingsCheck("Sharpening and weightstones", -102, function(checked)
+  RoguePoisonDB.stones = not not checked
+  refreshBar()
+end)
 
 local slider = CreateFrame("Slider", nil, settings, "UISliderTemplate")
 slider:SetSize(176, 16)
-slider:SetPoint("TOP", 0, -132)
+slider:SetPoint("TOP", 0, -156)
 slider:SetMinMaxValues(MIN_BAR_PERCENT, MAX_BAR_PERCENT)
 slider:SetValueStep(1)
 slider:SetObeyStepOnDrag(true)
@@ -751,25 +820,25 @@ slider:SetScript("OnValueChanged", function(_, value, userInput)
   if userInput and not InCombatLockdown() then setBarScale(percent) end
 end)
 
-local warnCheck = settingsCheck("Expiring sound (exp.)", -160, function(checked)
+local warnCheck = settingsCheck("Expiring sound (exp.)", -184, function(checked)
   RoguePoisonDB.warnSound = not not checked
 end)
 warnCheck:SetScript("OnEnter", function(self)
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:SetText("Expiring sound (experimental)")
-  GameTooltip:AddLine("Plays an alert once per weapon when its poison drops to the timer, including in combat.", 1, 1, 1, true)
+  GameTooltip:AddLine("Plays an alert once per weapon when its poison or stone drops to the timer, including in combat.", 1, 1, 1, true)
   GameTooltip:Show()
 end)
 warnCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
 local testSoundBtn = CreateFrame("Button", nil, settings, "UIPanelButtonTemplate")
 testSoundBtn:SetSize(44, 20)
-testSoundBtn:SetPoint("TOPRIGHT", -12, -162)
+testSoundBtn:SetPoint("TOPRIGHT", -12, -186)
 testSoundBtn:SetText("Test")
 testSoundBtn:SetScript("OnClick", playWarningSound)
 
 local warnSlider = CreateFrame("Slider", nil, settings, "UISliderTemplate")
 warnSlider:SetSize(176, 16)
-warnSlider:SetPoint("TOP", 0, -214)
+warnSlider:SetPoint("TOP", 0, -238)
 warnSlider:SetMinMaxValues(MIN_WARN_MINUTES, MAX_WARN_MINUTES)
 warnSlider:SetValueStep(1)
 warnSlider:SetObeyStepOnDrag(true)
@@ -793,6 +862,7 @@ local function refreshSettings()
   lockCheck:SetChecked(RoguePoisonDB.locked == true)
   miniLockCheck:SetChecked(RoguePoisonDB.miniLocked == true)
   miniCheck:SetChecked(RoguePoisonDB.mini == true)
+  stonesCheck:SetChecked(stonesOn())
   local percent = math.floor((RoguePoisonDB.barScale or 1) * 100 + 0.5)
   slider:SetValue(percent)
   scaleInput:SetText(tostring(percent))
@@ -832,6 +902,7 @@ reset:SetScript("OnClick", function()
   RoguePoisonDB.locked = false
   RoguePoisonDB.miniLocked = false
   RoguePoisonDB.mini = true
+  RoguePoisonDB.stones = true
   RoguePoisonDB.pos = nil
   RoguePoisonDB.warnSound = false
   RoguePoisonDB.warnMinutes = DEFAULT_WARN_MINUTES
@@ -919,6 +990,15 @@ SlashCmdList.ROGUEPOISON = function(msg)
     say("mini mode " .. (RoguePoisonDB.mini
       and "on: with every weapon poisoned the bar turns small; drag it by its edge or a weapon icon"
       or "off"))
+  elseif msg == "stones" then
+    if InCombatLockdown() then
+      say("leave combat first")
+      return
+    end
+    RoguePoisonDB.stones = not stonesOn()
+    refreshBar()
+    if settings:IsShown() then refreshSettings() end
+    say("sharpening stones and weightstones " .. (stonesOn() and "on" or "off"))
   elseif msg == "reset" or msg == "scale" or msg:match("^scale%s") then
     if InCombatLockdown() then
       say("leave combat first")
@@ -969,12 +1049,14 @@ SlashCmdList.ROGUEPOISON = function(msg)
         if not weaponIn(hand.slot) then say(hand.label .. ": no weapon") end
       end
       for _, e in ipairs(watched(state)) do
-        say(format("%s: %s", e.label, e.line or (e.poisoned and "poisoned" or "no poison")))
+        local coated = stonesOn() and "has a poison or stone" or "poisoned"
+        say(format("%s: %s", e.label, e.line or (e.poisoned and coated or bareText())))
       end
     end
     say("Click the gear for the separate position locks, mini mode, scale, expiring sound and defaults. Drag the unlocked bar by its background or a weapon icon.")
     say("/rpoison scale 75 resizes the full bar; /rpoison reset restores its position and size.")
     say("/rpoison warn [min] toggles or sets the experimental expiring warning; /rpoison sound tests the sound.")
+    say("/rpoison stones: show or hide the sharpening stones and weightstones in your bags.")
     say("/rpoison mini: small movable panel once every weapon is poisoned; /rpoison test shows the bar on poisoned weapons too; /rpoison debug logs to SavedVariables.")
   end
 end
